@@ -14,6 +14,19 @@
 
 ## 如何启动
 
+> 网络：`start.sh` 会同时启动静态服务和一个**本地 WISP 中转**（`@mercuryworkshop/wisp-js`，同一个端口 8080），
+> 页面里的 `network_relay_url` 指向 `ws://<当前主机>:<端口>/`，不需要第三方中转。
+> 首次需要执行一次 `npm install`（依赖已写进 `package.json`）。
+
+```sh
+npm install
+./start.sh
+```
+
+启动后，在浏览器打开：`http://127.0.0.1:8080/index.html`
+
+## 如何启动（旧说明）
+
 ```sh
 ./start.sh
 # 或者：sh start.sh

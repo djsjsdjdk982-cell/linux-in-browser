@@ -1,0 +1,11 @@
+{
+  "name": "linux-in-browser",
+  "private": true,
+  "description": "Alpine Linux in the browser via v86 (local WISP networking, static server)",
+  "scripts": {
+    "start": "sh start.sh"
+  },
+  "dependencies": {
+    "@mercuryworkshop/wisp-js": "0.5.4"
+  }
+}

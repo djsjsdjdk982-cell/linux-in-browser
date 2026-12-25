@@ -34,3 +34,7 @@ http://127.0.0.1:8080/index.html
 
 - 浏览器需要支持 **WebAssembly** 才能运行 v86 模拟器。
 - 请在本地运行，不要部署到远程服务器或公网访问。
+
+## Contributors
+
+- [DeepSeek](https://www.deepseek.com/) — project author (built this browser Linux for v86)

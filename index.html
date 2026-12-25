@@ -179,7 +179,7 @@
         cdrom: { url: "image/alpine-virt-3.25.1-x86.iso", size: ISO_SIZE },
         // 虚拟硬盘（hda）
         hda: { buffer: diskBuf },
-        cmdline: "modules=loop,squashfs,sd-mod,usb-storage console=tty0 quiet alpine_repo=https://dl-cdn.alpinelinux.org/alpine/v3.25/main",
+        cmdline: "modules=loop,squashfs,sd-mod,usb-storage console=tty0 quiet alpine_repo=https://dl-cdn.alpinelinux.org/alpine/v3.25/main pkgs=alpine-conf,alpine-base",
         network_relay_url: "wisps://wisp.mercurywork.shop/v86/",
         net_device: { type: "virtio" },
         autostart: true,
@@ -308,14 +308,46 @@
       return diskBuf;
     }
 
+    // 分块流式下载：避免一次性 new Blob([256MB]) + ArrayBuffer 拷贝把移动浏览器内存打爆
+    function streamDownload(buffer, name) {
+      try {
+        if (window.showSaveFilePicker) {
+          window.showSaveFilePicker({ suggestedName: name,
+            types: [{ description: "Disk image", accept: { "application/octet-stream": [".img"] } }] })
+            .then(function (handle) { return handle.createWritable(); })
+            .then(function (w) {
+              var view = new Uint8Array(buffer), CH = 1024 * 1024, pos = 0;
+              function step() {
+                if (pos >= view.length) return w.close();
+                var end = Math.min(pos + CH, view.length);
+                return w.write(view.subarray(pos, end)).then(function () { pos = end; return step(); });
+              }
+              return step();
+            })
+            .then(function () { setStatus("硬盘已保存"); })
+            .catch(function () { /* 用户取消或权限问题 */ });
+          return;
+        }
+      } catch (e) {}
+      // 兜底：分块拼 Blob，但每块 1MB，减少峰值内存
+      try {
+        var parts = [];
+        var view = new Uint8Array(buffer), CH = 1024 * 1024;
+        for (var i = 0; i < view.length; i += CH) parts.push(view.slice(i, i + CH));
+        downloadBlob(new Blob(parts, { type: "application/octet-stream" }), name);
+        parts = null;
+      } catch (e) {
+        setStatus("下载失败：内存不足，请先关机再下载", true);
+      }
+    }
+
     btnDisk.addEventListener("click", function () {
       if (!emulator) return;
       var data = getDiskBuffer();
-      downloadBlob(new Blob([data], { type: "application/octet-stream" }), "alpine-disk.img");
+      streamDownload(data, "alpine-disk.img");
     });
 
     btnIso.addEventListener("click", function () {
-      // ISO 是从同目录服务下载的；直接用 fetch 拿一份
       fetch("image/alpine-virt-3.25.1-x86.iso").then(function (r) { return r.blob(); })
         .then(function (b) { downloadBlob(b, "alpine-virt-3.25.1-x86.iso"); });
     });
@@ -323,9 +355,6 @@
     btnRestart.addEventListener("click", function () {
       if (!emulator) return;
       try {
-        // 重启前把当前硬盘内容保存下来，重启后用同一块盘
-        var data = getDiskBuffer();
-        lastImage = new Uint8Array(data);
         emulator.restart();
         resState.textContent = "重启中…";
       } catch (e) {
@@ -335,16 +364,11 @@
 
     btnShutdown.addEventListener("click", function () {
       if (!emulator) return;
-      try {
-        // 关机前先导出硬盘（用户要的"关机时下载硬盘内容"）
-        var data = getDiskBuffer();
-        downloadBlob(new Blob([data], { type: "application/octet-stream" }), "alpine-disk.img");
-      } catch (e) {}
-      try {
-        emulator.stop();
-        resState.textContent = "已关机";
-        document.getElementById("dot").classList.add("off");
-      } catch (e) {}
+      // 先关机释放 CPU，再导出硬盘（避免下载时 VM 还在分配内存）
+      try { emulator.stop(); } catch (e) {}
+      resState.textContent = "已关机";
+      document.getElementById("dot").classList.add("off");
+      streamDownload(getDiskBuffer(), "alpine-disk.img");
     });
 
     // ---- 资源窗口 ----

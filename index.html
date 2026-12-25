@@ -45,6 +45,20 @@
   #resbar span b { color: #fff; font-weight: 600; }
   #resbar .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3c6; margin-right: 4px; }
   #resbar .dot.off { background: #555; }
+
+  /* 启动前设置层：CPU 频率滑条 */
+  #bootcfg { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.82); }
+  #bootcfg .panel { background: #111; border: 1px solid #2a2a2a; border-radius: 8px; padding: 18px 22px; min-width: 260px;
+    max-width: 90vw; color: #ddd; font-size: 13px; }
+  #bootcfg h2 { margin: 0 0 10px; font-size: 14px; color: #fff; font-weight: 600; }
+  #bootcfg .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+  #bootcfg input[type=range] { flex: 1 1 auto; accent-color: #3c9; }
+  #bootcfg .val { min-width: 64px; text-align: right; color: #7ec; font-variant-numeric: tabular-nums; }
+  #bootcfg .hint { color: #8a8f99; font-size: 11px; margin-top: 6px; }
+  #bootcfg .go { display: block; width: 100%; margin-top: 14px; padding: 9px 0; font: inherit; font-size: 14px;
+    border-radius: 6px; border: 1px solid #2e6; background: #17432a; color: #dffbe9; cursor: pointer; }
+  #bootcfg .go:hover { background: #1d5a37; }
   /* 横屏（手机横过来时高度很小）：改成左右分栏，终端占左侧大部分，串口/资源在右侧 */
   @media (orientation: landscape) and (max-height: 620px) {
     body { flex-direction: row; flex-wrap: wrap; align-content: stretch; }
@@ -108,6 +122,19 @@
     <span>串口 <b id="res_serial">—</b></span>
   </div>
 
+  <!-- 启动前设置：先确认 CPU 频率（200-500 MHz），再启动 -->
+  <div id="bootcfg">
+    <div class="panel">
+      <h2>启动前设置</h2>
+      <div class="row">
+        <span>CPU 频率</span>
+        <input id="cpu_range" type="range" min="200" max="500" step="10" value="300">
+        <span class="val" id="cpu_val">300 MHz</span>
+      </div>
+      <div class="hint">内存固定 1024 MB。确认后开始启动虚拟机。</div>
+      <button class="go" id="boot_go">开始启动</button>
+    </div>
+  </div>
   <!-- 只加载本地文件 -->
   <script src="build/libv86.js"></script>
   <script>
@@ -116,8 +143,9 @@
 
     var DISK_SIZE = 256 * 1024 * 1024;      // 虚拟硬盘 256MB（内存 ArrayBuffer，关机时下载）
     var ISO_SIZE = 53477376;                // alpine-virt-3.25.1-x86.iso
-    var MEM = 128 * 1024 * 1024;
+    var MEM = 1024 * 1024 * 1024;   // 1024 MB
     var HOSTNAME = "alpine";
+    var CPU_MAX = 300e6;           // 启动前滑条设定（200-500 MHz）
 
     var statusEl = document.getElementById("status");
     var container = document.getElementById("screen_container");
@@ -179,7 +207,7 @@
         cdrom: { url: "image/alpine-virt-3.25.1-x86.iso", size: ISO_SIZE },
         // 虚拟硬盘（hda）
         hda: { buffer: diskBuf },
-        cmdline: "modules=loop,squashfs,sd-mod,usb-storage console=tty0 quiet alpine_repo=https://dl-cdn.alpinelinux.org/alpine/v3.25/main pkgs=alpine-conf,alpine-base",
+        cmdline: "modules=loop,squashfs,sd-mod,usb-storage,virtio_net console=tty0 quiet alpine_repo=https://dl-cdn.alpinelinux.org/alpine/v3.25/main pkgs=alpine-conf,alpine-base",
         network_relay_url: "ws://" + location.hostname + ":" + location.port + "/",
         net_device: { type: "virtio" },
         autostart: true,
@@ -227,18 +255,34 @@
       return emu;
     }
 
-    var emulator = newEmulator();
-    window.emulator = emulator;
+    // 启动前设置：CPU 频率滑条（200-500 MHz），点"开始启动"后才真正创建虚拟机
+    var cpuRange = document.getElementById("cpu_range");
+    var cpuVal = document.getElementById("cpu_val");
+    var bootCfg = document.getElementById("bootcfg");
+    function syncCpu() {
+      CPU_MAX = Number(cpuRange.value) * 1e6;
+      cpuVal.textContent = cpuRange.value + " MHz";
+    }
+    cpuRange.addEventListener("input", syncCpu);
+    syncCpu();
+    var emulator = null;
+    document.getElementById("boot_go").addEventListener("click", function () {
+      bootCfg.style.display = "none";
+      emulator = newEmulator();
+      window.emulator = emulator;
+      attachDriveStats();
+      refreshEmuRefs();
+    });
 
     // ---- I/O 统计：给 IDE 驱动的读写方法加计数（光驱读/写、硬盘读/写） ----
     var io = { cdR: 0, cdW: 0, diskR: 0, diskW: 0 };
+    var driveStatsAttached = false;
+
     function wrapDriveMethod(proto, name, key) {
       var orig = proto[name];
       if (!orig || orig.__wrapped) return;
       var f = function () {
         var isCd = !!(this && this.is_atapi);
-        // 读/写以扇区(512B)为单位估算：ata_read_sectors / ata_write_sectors 的参数是命令码，
-        // 扇区数在 this.get_count() 里；atapi_read 参数是 CDB 数组（字节）。
         var bytes = 512;
         try {
           if (arguments[0] && arguments[0].byteLength) bytes = arguments[0].byteLength;
@@ -250,11 +294,13 @@
       f.__wrapped = true;
       proto[name] = f;
     }
-    (function () {
+
+    function attachDriveStats() {
+      if (driveStatsAttached || !emulator || !emulator.v86) return;
+      driveStatsAttached = true;
       try {
         var drive = emulator.v86.cpu.devices.ide.primary.master;
         var proto = Object.getPrototypeOf(drive);
-        // 光驱读：atapi_read / atapi_read_dma / do_atapi_dma；硬盘读：ata_read_sectors 系列；写：ata_write_sectors 系列
         wrapDriveMethod(proto, "atapi_read", "R");
         wrapDriveMethod(proto, "atapi_read_dma", "R");
         wrapDriveMethod(proto, "do_atapi_dma", "R");
@@ -266,7 +312,8 @@
         wrapDriveMethod(proto, "do_ata_write_sectors_dma", "W");
         wrapDriveMethod(proto, "do_write", "W");
       } catch (e) {}
-    })();
+    }
+    function refreshEmuRefs() {}
 
     // ---- VGA 键盘输入（手机/输入法走隐藏 textarea，v86 自己处理 input 事件） ----
     var phoneKeyboard = container.querySelector(".phone_keyboard");
@@ -401,7 +448,7 @@
       var ips = Math.max(0, instr - lastInstr) / dt * 1000;
       lastInstr = instr; lastT = t;
       // 最高固定显示 300 MHz，已用频率用真实的瞬时指令吞吐
-      var base = 300e6;
+      var base = CPU_MAX;
       if (ips > base) ips = base;
       function fmtHz(v) {
         if (v >= 1e9) return (v / 1e9).toFixed(2) + " GHz";

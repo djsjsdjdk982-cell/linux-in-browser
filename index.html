@@ -210,7 +210,7 @@
         // 虚拟硬盘（hda）
         hda: { buffer: diskBuf },
         cmdline: "modules=loop,squashfs,sd-mod,usb-storage,virtio_net console=tty0 quiet alpine_repo=https://dl-cdn.alpinelinux.org/alpine/v3.25/main pkgs=alpine-conf,alpine-base",
-        network_relay_url: "ws://" + location.hostname + ":" + location.port + "/",
+        network_relay_url: "wisp://" + location.hostname + ":" + location.port + "/",
         net_device: { type: "virtio" },
         autostart: true,
         screen_container: container,

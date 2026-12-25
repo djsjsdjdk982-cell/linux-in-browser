@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在浏览器本地启动 Linux · v86</title>
+<style>
+  html, body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background: #000;
+    color: #ddd;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    overflow: hidden;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+  }
+  #header {
+    flex: 0 0 auto;
+    padding: 6px 12px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #9aa0a6;
+    background: #0b0b0b;
+    border-bottom: 1px solid #1f1f1f;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #screen {
+    flex: 1 1 auto;
+    position: relative;
+    min-height: 0;
+    background: #000;
+    overflow: hidden;
+    outline: none;
+  }
+  /* v86 会直接往容器里追加 canvas 和文本层 div：
+     canvas 隐藏（文本模式），文本层 div 是第一个 div。 */
+  #screen_container {
+    position: relative;
+    min-height: 100%;
+    background: #000;
+    padding: 6px 8px;
+    box-sizing: border-box;
+  }
+  #screen_container .text_screen {
+    white-space: pre;
+    font: 14px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    color: #ccc;
+    text-align: left;
+  }
+  /* 官方 demo 同款：手机/输入法文字输入的中转 textarea，点屏幕时聚焦它弹出键盘 */
+  .phone_keyboard {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    resize: none;
+    background: transparent;
+    color: transparent;
+    pointer-events: none;
+    outline: none;
+  }
+  #status {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 40%;
+    text-align: center;
+    font-size: 13px;
+    color: #9aa0a6;
+    pointer-events: none;
+    text-shadow: 0 0 4px #000;
+  }
+  #status.error {
+    color: #ff6b6b;
+  }
+  #status.hidden {
+    display: none;
+  }
+</style>
+</head>
+<body>
+  <div id="header">在浏览器本地启动 Linux · v86</div>
+  <div id="screen">
+    <div id="screen_container">
+      <!-- 不能放 placeholder div：v86 会把第一个 div 当成文本层，canvas 会自动创建为隐藏 -->
+      <textarea class="phone_keyboard" aria-label="linux console input"
+                autocorrect="off" autocapitalize="none" autocomplete="off" spellcheck="false"
+                inputmode="text" enterkeyhint="send" tabindex="0"></textarea>
+    </div>
+    <div id="status">正在加载模拟器…</div>
+  </div>
+
+  <!-- 只加载本地文件，不使用任何 CDN -->
+  <script src="build/libv86.js"></script>
+  <script>
+  (function () {
+    "use strict";
+
+    var statusEl = document.getElementById("status");
+    var container = document.getElementById("screen_container");
+
+    function setStatus(text, isError) {
+      statusEl.textContent = text;
+      statusEl.classList.toggle("error", !!isError);
+      statusEl.classList.remove("hidden");
+    }
+
+    if (typeof window.V86 !== "function") {
+      setStatus("错误：未能加载 build/libv86.js（window.V86 不存在）", true);
+      return;
+    }
+
+    var emulator;
+    try {
+      setStatus("正在下载 Alpine ISO…");
+      emulator = new window.V86({
+        wasm_path: "build/v86.wasm",
+        memory_size: 128 * 1024 * 1024, // 128MB
+        vga_memory_size: 8 * 1024 * 1024,
+        // 必须给 BIOS（即使走 bzImage 直引导）：没有 BIOS 时 v86 起不来内核
+        bios: { url: "bios/seabios.bin", size: 131072 },
+        vga_bios: { url: "bios/vgabios.bin", size: 36352 },
+        // 内核 + initramfs 直接引导（跳过 ISOLINUX 的 boot: 提示符，启动更快）；
+        // ISO 仍作为光驱挂上，initramfs 在里面找 modloop（Alpine 的 squashfs）
+        bzimage: { url: "image/alpine-vmlinuz-virt.bin", size: 8704512 },
+        initrd: { url: "image/alpine-initramfs-virt.bin", size: 7910993 },
+        cdrom: { url: "image/alpine-virt-3.25.1-x86.iso", size: 53477376 },
+        cmdline: "modules=loop,squashfs,sd-mod,usb-storage console=tty0 quiet",
+        // 联网：v86 通过 WISP 中转代理出网，客户机用 virtio-net 网卡
+        network_relay_url: "wisps://wisp.mercurywork.shop/v86/",
+        net_device: { type: "virtio" },
+        autostart: true,
+        screen_container: container,
+        screen: { container: container }
+      });
+    } catch (e) {
+      setStatus("错误：创建模拟器失败：" + (e && e.message ? e.message : e), true);
+      return;
+    }
+
+    emulator.add_listener("download-progress", function (e) {
+      if (e && e.file_name && e.file_name.indexOf("wasm") !== -1) {
+        if (e.lengthComputable && e.total) {
+          var pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
+          setStatus("正在下载模拟器 wasm… " + pct + "%");
+        } else {
+          setStatus("正在下载模拟器 wasm…");
+        }
+      } else if (e && e.file_name && e.file_name.indexOf("alpine") !== -1) {
+        var kpct = e.total ? Math.min(100, Math.round((e.loaded / e.total) * 100)) : 0;
+        setStatus("正在下载 Alpine ISO… " + kpct + "%");
+      }
+    });
+
+    emulator.add_listener("download-error", function (e) {
+      var name = e && e.file_name ? e.file_name : "未知文件";
+      setStatus("错误：下载失败 " + name + "（请确认 serve 目录下文件存在且路径正确）", true);
+    });
+
+    emulator.add_listener("emulator-ready", function () {
+      setStatus("正在启动 Linux…");
+    });
+
+    emulator.add_listener("emulator-loaded", function () {
+      setStatus("Linux 启动中…");
+      // 几秒后隐藏状态文字，把屏幕完全留给虚拟机
+      setTimeout(function () {
+        statusEl.classList.add("hidden");
+      }, 3000);
+    });
+
+    emulator.add_listener("emulator-started", function () {
+      setTimeout(function () {
+        if (!statusEl.classList.contains("error")) {
+          statusEl.classList.add("hidden");
+        }
+      }, 5000);
+    });
+
+    // ---- 输入 ----
+    // VGA 文本模式：v86 的 keyboard adapter 会监听 window 键盘事件，
+    // 手机/输入法文字走 .phone_keyboard textarea（v86 自己处理 input 事件，不要再手动发按键）。
+    var phoneKeyboard = container.querySelector(".phone_keyboard");
+
+    // 点屏幕：聚焦隐藏 textarea（弹出移动端键盘）
+    container.addEventListener("click", function (ev) {
+      if (phoneKeyboard) {
+        phoneKeyboard.style.left = (window.scrollX + ev.clientX) + "px";
+        phoneKeyboard.style.top = (window.scrollY + ev.clientY) + "px";
+        phoneKeyboard.value = "";
+        phoneKeyboard.focus();
+      }
+    });
+
+    // 切标签页回来时把焦点还给终端，避免"输不进去字"
+    function focusTerminal() {
+      if (phoneKeyboard) phoneKeyboard.focus();
+    }
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) focusTerminal();
+    });
+    window.addEventListener("focus", focusTerminal);
+
+    // 切页面回来时浏览器可能把内容放大：resize 后重设视口高度
+    window.addEventListener("resize", function () {
+      document.documentElement.style.height = window.innerHeight + "px";
+      document.body.style.height = window.innerHeight + "px";
+      var box = document.getElementById("screen");
+      if (box) box.style.height = (window.innerHeight - 30) + "px";
+    });
+
+    window.emulator = emulator; // 便于调试
+  })();
+  </script>
+</body>
+</html>

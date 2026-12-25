@@ -35,10 +35,6 @@ http://127.0.0.1:8080/index.html
 - 浏览器需要支持 **WebAssembly** 才能运行 v86 模拟器。
 - 请在本地运行，不要部署到远程服务器或公网访问。
 
-## Contributors
-
-- [DeepSeek](https://www.deepseek.com/) — project author (built this browser Linux for v86)
-
 ## 界面功能
 
 - 顶部工具栏：重启、关机（关机时会自动下载硬盘 `.img`）、下载硬盘、下载 ISO、清除串口
@@ -47,3 +43,7 @@ http://127.0.0.1:8080/index.html
 - 虚拟硬盘：浏览器内存里的 256MB 裸盘（hda），可以在 Alpine 里用 `mkfs.ext4 /dev/sda` 格式化使用
 - apk 源：通过 `alpine_repo` 参数指向 `dl-cdn.alpinelinux.org` 网络源（不是光驱里的本地源），
   并在 initramfs 阶段通过 DHCP 获取网络；进入系统后 `/etc/resolv.conf` 由 DHCP/initramfs 设置
+
+## Contributors
+
+- [DeepSeek](https://www.deepseek.com/) — project author (built this browser Linux for v86)

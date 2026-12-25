@@ -45,6 +45,20 @@
   #resbar span b { color: #fff; font-weight: 600; }
   #resbar .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3c6; margin-right: 4px; }
   #resbar .dot.off { background: #555; }
+  /* 横屏（手机横过来时高度很小）：改成左右分栏，终端占左侧大部分，串口/资源在右侧 */
+  @media (orientation: landscape) and (max-height: 620px) {
+    body { flex-direction: row; flex-wrap: wrap; align-content: stretch; }
+    #header, #toolbar { flex-basis: 100%; }
+    #header { padding: 3px 8px; font-size: 11px; }
+    #toolbar { padding: 3px 6px; gap: 4px; }
+    #toolbar button { font-size: 11px; padding: 2px 7px; }
+    #screen { flex: 1 1 55%; order: 1; min-width: 0; }
+    #serial_wrap { flex: 1 1 45%; order: 2; min-width: 0; flex-direction: column; border-top: 0; border-left: 1px solid #1f1f1f; height: auto; }
+    #serial_wrap .bar { padding: 1px 6px; font-size: 10px; }
+    #serial_out { font-size: 10px; line-height: 12px; padding: 2px 6px; min-height: 0; }
+    #serial_in { margin: 0 6px 3px; padding: 2px 5px; font-size: 11px; }
+    #resbar { flex-basis: 100%; order: 3; padding: 3px 8px; gap: 2px 10px; font-size: 11px; }
+  }
 </style>
 </head>
 <body>

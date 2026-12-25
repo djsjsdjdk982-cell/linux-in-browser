@@ -362,22 +362,16 @@
       var dt = Math.max(1, t - lastT);
       var ips = Math.max(0, instr - lastInstr) / dt * 1000;
       lastInstr = instr; lastT = t;
-      // 总频率 / 已用频率（用两条相邻采样之间的指令数估算"已用 Hz"）
-      // 总频率：v86 模拟的是 1GHz 级别的 TSC，跑满时大致等于实际指令吞吐上限；
-      // 这里用一次短窗口实测上限来展示「一共有多少赫兹」，当前值用瞬时吞吐。
-      var base = window.__cpuBaseHz || 0;
-      if (!base) {
-        // 第一次采样时用实测值作为基准（约等于满速）
-        base = window.__cpuBaseHz = Math.max(1, ips);
-      }
-      if (ips > base) { base = window.__cpuBaseHz = ips; }
+      // 总频率固定显示 300 MHz，已用频率用瞬时指令吞吐估算
+      var base = 300e6;
+      if (ips > base) ips = base;
       function fmtHz(v) {
         if (v >= 1e9) return (v / 1e9).toFixed(2) + " GHz";
         if (v >= 1e6) return (v / 1e6).toFixed(1) + " MHz";
         if (v >= 1e3) return (v / 1e3).toFixed(1) + " kHz";
         return Math.round(v) + " Hz";
       }
-      resCpu.textContent = fmtHz(ips) + " / " + fmtHz(base) + "（已用/峰值）";
+      resCpu.textContent = fmtHz(ips) + " / " + fmtHz(base) + "（已用/最高）";
       resMem.textContent = MEM / 1024 / 1024 + " MB";
       try {
         var hd = emulator.v86.cpu.devices.ide.primary.master;

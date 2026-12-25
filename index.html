@@ -354,19 +354,15 @@
     }
     var lastInstr = 0;
     var lastT = Date.now();
-    var cpuEma = 0;
     setInterval(function () {
       if (!emulator) return;
       var t = Date.now();
       var instr = 0;
       try { instr = emulator.get_instruction_counter() || 0; } catch (e) {}
       var dt = Math.max(1, t - lastT);
-      var raw = Math.max(0, instr - lastInstr) / dt * 1000;
+      var ips = Math.max(0, instr - lastInstr) / dt * 1000;
       lastInstr = instr; lastT = t;
-      // 平滑采样，避免切页面/空闲时一拍掉到个位数 Hz；下限 50 MHz
-      cpuEma = cpuEma === 0 ? raw : cpuEma * 0.7 + raw * 0.3;
-      var ips = Math.max(cpuEma, 50e6);
-      // 最高固定显示 300 MHz
+      // 最高固定显示 300 MHz，已用频率用真实的瞬时指令吞吐
       var base = 300e6;
       if (ips > base) ips = base;
       function fmtHz(v) {

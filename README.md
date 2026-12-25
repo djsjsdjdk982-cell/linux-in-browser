@@ -38,3 +38,12 @@ http://127.0.0.1:8080/index.html
 ## Contributors
 
 - [DeepSeek](https://www.deepseek.com/) — project author (built this browser Linux for v86)
+
+## 界面功能
+
+- 顶部工具栏：重启、关机（关机时会自动下载硬盘 `.img`）、下载硬盘、下载 ISO、清除串口
+- 串口窗口（ttyS0）：下方显示串口输出，可输入一行发送给串口
+- 资源窗口：CPU 指令速率、内存、硬盘、光驱、串口状态
+- 虚拟硬盘：浏览器内存里的 256MB 裸盘（hda），可以在 Alpine 里用 `mkfs.ext4 /dev/sda` 格式化使用
+- apk 源：通过 `alpine_repo` 参数指向 `dl-cdn.alpinelinux.org` 网络源（不是光驱里的本地源），
+  并在 initramfs 阶段通过 DHCP 获取网络；进入系统后 `/etc/resolv.conf` 由 DHCP/initramfs 设置

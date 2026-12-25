@@ -5,94 +5,64 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>在浏览器本地启动 Linux · v86</title>
 <style>
-  html, body {
-    height: 100%;
-    margin: 0;
-    padding: 0;
-    background: #000;
-    color: #ddd;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-    overflow: hidden;
-  }
-  body {
-    display: flex;
-    flex-direction: column;
-  }
-  #header {
-    flex: 0 0 auto;
-    padding: 6px 12px;
-    font-size: 12px;
-    line-height: 1.4;
-    color: #9aa0a6;
-    background: #0b0b0b;
-    border-bottom: 1px solid #1f1f1f;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  #screen {
-    flex: 1 1 auto;
-    position: relative;
-    min-height: 0;
-    background: #000;
-    overflow: hidden;
-    outline: none;
-  }
-  /* v86 会直接往容器里追加 canvas 和文本层 div：
-     canvas 隐藏（文本模式），文本层 div 是第一个 div。 */
-  #screen_container {
-    position: relative;
-    min-height: 100%;
-    background: #000;
-    padding: 6px 8px;
-    box-sizing: border-box;
-  }
-  #screen_container .text_screen {
-    white-space: pre;
-    font: 14px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-    color: #ccc;
-    text-align: left;
-  }
-  /* 官方 demo 同款：手机/输入法文字输入的中转 textarea，点屏幕时聚焦它弹出键盘 */
-  .phone_keyboard {
-    position: absolute;
-    opacity: 0;
-    width: 1px;
-    height: 1px;
-    border: 0;
-    padding: 0;
-    margin: 0;
-    overflow: hidden;
-    resize: none;
-    background: transparent;
-    color: transparent;
-    pointer-events: none;
-    outline: none;
-  }
-  #status {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 40%;
-    text-align: center;
-    font-size: 13px;
-    color: #9aa0a6;
-    pointer-events: none;
-    text-shadow: 0 0 4px #000;
-  }
-  #status.error {
-    color: #ff6b6b;
-  }
-  #status.hidden {
-    display: none;
-  }
+  html, body { height: 100%; margin: 0; padding: 0; background: #000; color: #ddd;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  #header { flex: 0 0 auto; padding: 6px 10px; font-size: 12px; line-height: 1.4; color: #9aa0a6;
+    background: #0b0b0b; border-bottom: 1px solid #1f1f1f; display: flex; align-items: center; gap: 8px; }
+  #header .name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #toolbar { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 8px; background: #0d0d0d;
+    border-bottom: 1px solid #1f1f1f; }
+  #toolbar button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 4px; border: 1px solid #333;
+    background: #171717; color: #ddd; cursor: pointer; }
+  #toolbar button:hover { background: #242424; }
+  #toolbar button:disabled { opacity: .4; cursor: default; }
+  #toolbar button.danger { border-color: #6b2e2e; color: #ff9d9d; }
+  #screen { flex: 1 1 auto; position: relative; min-height: 0; background: #000; overflow: hidden; outline: none; }
+  #screen_container { position: relative; min-height: 100%; background: #000; padding: 6px 8px; box-sizing: border-box; }
+  #screen_container .text_screen { white-space: pre; font: 14px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    color: #ccc; text-align: left; }
+  .phone_keyboard { position: absolute; opacity: 0; width: 1px; height: 1px; border: 0; padding: 0; margin: 0;
+    overflow: hidden; resize: none; background: transparent; color: transparent; pointer-events: none; outline: none; }
+  #status { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: 13px; color: #9aa0a6;
+    pointer-events: none; text-shadow: 0 0 4px #000; }
+  #status.error { color: #ff6b6b; }
+  #status.hidden { display: none; }
+  /* 串口窗口 */
+  #serial_wrap { flex: 0 0 112px; display: flex; flex-direction: column; border-top: 1px solid #1f1f1f; background: #050505; }
+  #serial_wrap .bar { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 2px 8px; font-size: 11px;
+    color: #8a8f99; background: #0d0d0d; border-bottom: 1px solid #1a1a1a; }
+  #serial_wrap .bar .sp { flex: 1 1 auto; }
+  #serial_wrap .bar button { font: inherit; font-size: 11px; padding: 1px 7px; border-radius: 3px; border: 1px solid #333;
+    background: #171717; color: #bbb; cursor: pointer; }
+  #serial_out { flex: 1 1 auto; margin: 0; padding: 3px 8px; overflow: auto; white-space: pre-wrap; word-break: break-all;
+    font: 12px/14px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; color: #b8e0b8; background: #050505; }
+  #serial_in { flex: 0 0 auto; margin: 0 8px 4px; padding: 3px 6px; border: 1px solid #2a2a2a; border-radius: 3px;
+    background: #0e0e0e; color: #ddd; font: 12px/15px ui-monospace, monospace; outline: none; }
+  /* 资源窗口 */
+  #resbar { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 5px 10px;
+    font-size: 12px; color: #b9bec7; background: #0b0b0b; border-top: 1px solid #1f1f1f; }
+  #resbar span b { color: #fff; font-weight: 600; }
+  #resbar .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3c6; margin-right: 4px; }
+  #resbar .dot.off { background: #555; }
 </style>
 </head>
 <body>
-  <div id="header">在浏览器本地启动 Linux · v86</div>
+  <div id="header">
+    <span class="name">在浏览器本地启动 Linux · Alpine 3.25 · v86</span>
+    <span id="hostname" style="color:#6b7280">启动中…</span>
+  </div>
+
+  <div id="toolbar">
+    <button id="btn_restart" title="重启虚拟机">⟳ 重启</button>
+    <button id="btn_shutdown" class="danger" title="关掉虚拟机">⏻ 关机</button>
+    <button id="btn_download_disk" title="把虚拟硬盘导出为 .img 文件">⬇ 下载硬盘</button>
+    <button id="btn_download_iso" title="下载正在使用的 Alpine ISO">⬇ 下载 ISO</button>
+    <button id="btn_serial_clear" title="清空串口输出">清除串口</button>
+  </div>
+
   <div id="screen">
     <div id="screen_container">
-      <!-- 不能放 placeholder div：v86 会把第一个 div 当成文本层，canvas 会自动创建为隐藏 -->
       <textarea class="phone_keyboard" aria-label="linux console input"
                 autocorrect="off" autocapitalize="none" autocomplete="off" spellcheck="false"
                 inputmode="text" enterkeyhint="send" tabindex="0"></textarea>
@@ -100,14 +70,44 @@
     <div id="status">正在加载模拟器…</div>
   </div>
 
-  <!-- 只加载本地文件，不使用任何 CDN -->
+  <!-- 串口窗口（ttyS0） -->
+  <div id="serial_wrap">
+    <div class="bar">
+      <span>串口 ttyS0</span>
+      <span class="sp"></span>
+      <span id="serial_state" style="color:#6b7280">空闲</span>
+    </div>
+    <pre id="serial_out"></pre>
+    <input id="serial_in" type="text" placeholder="向串口发送一行 (Enter)" spellcheck="false"
+           autocapitalize="none" autocorrect="off" autocomplete="off" />
+  </div>
+
+  <!-- 资源窗口 -->
+  <div id="resbar">
+    <span><span id="dot" class="dot"></span>状态 <b id="res_state">—</b></span>
+    <span>CPU <b id="res_cpu">—</b></span>
+    <span>内存 <b id="res_mem">—</b></span>
+    <span>硬盘 <b id="res_disk">—</b></span>
+    <span>光驱 <b id="res_cd">—</b></span>
+    <span>串口 <b id="res_serial">—</b></span>
+  </div>
+
+  <!-- 只加载本地文件 -->
   <script src="build/libv86.js"></script>
   <script>
   (function () {
     "use strict";
 
+    var DISK_SIZE = 256 * 1024 * 1024;      // 虚拟硬盘 256MB（内存 ArrayBuffer，关机时下载）
+    var ISO_SIZE = 53477376;                // alpine-virt-3.25.1-x86.iso
+    var MEM = 128 * 1024 * 1024;
+    var HOSTNAME = "alpine";
+
     var statusEl = document.getElementById("status");
     var container = document.getElementById("screen_container");
+    var serialOut = document.getElementById("serial_out");
+    var serialIn = document.getElementById("serial_in");
+    var serialState = document.getElementById("serial_state");
 
     function setStatus(text, isError) {
       statusEl.textContent = text;
@@ -120,79 +120,102 @@
       return;
     }
 
-    var emulator;
-    try {
-      setStatus("正在下载 Alpine ISO…");
-      emulator = new window.V86({
+    // ---- 串口窗口（ttyS0） ----
+    var serialBuffer = "";
+    var serialPending = "";
+    var SERIAL_MAX = 200000;
+    function serialWrite(text) {
+      serialBuffer += text;
+      if (serialBuffer.length > SERIAL_MAX) serialBuffer = serialBuffer.slice(-SERIAL_MAX / 2);
+      serialPending += text;
+    }
+    setInterval(function () {
+      if (!serialPending) return;
+      serialOut.textContent = serialBuffer;
+      serialOut.scrollTop = serialOut.scrollHeight;
+      serialPending = "";
+    }, 120);
+    serialIn.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && emulator && emulator.serial0_send) {
+        emulator.serial0_send(serialIn.value + "\n");
+        serialIn.value = "";
+        ev.preventDefault();
+      }
+    });
+
+    // 虚拟硬盘：一块内存里的 ArrayBuffer。用 lastImage 作为热重启时的 backing。
+    var diskBuf = new ArrayBuffer(DISK_SIZE);
+    var lastImage = null;
+
+    function newEmulator() {
+      setStatus("正在加载 Alpine ISO…");
+      serialBuffer = "";
+      serialOut.textContent = "";
+      var emu = new window.V86({
         wasm_path: "build/v86.wasm",
-        memory_size: 128 * 1024 * 1024, // 128MB
+        memory_size: MEM,
         vga_memory_size: 8 * 1024 * 1024,
-        // 必须给 BIOS（即使走 bzImage 直引导）：没有 BIOS 时 v86 起不来内核
         bios: { url: "bios/seabios.bin", size: 131072 },
         vga_bios: { url: "bios/vgabios.bin", size: 36352 },
-        // 内核 + initramfs 直接引导（跳过 ISOLINUX 的 boot: 提示符，启动更快）；
-        // ISO 仍作为光驱挂上，initramfs 在里面找 modloop（Alpine 的 squashfs）
+        // 直接引导内核 + initramfs，跳过 ISOLINUX 的 boot: 提示符
         bzimage: { url: "image/alpine-vmlinuz-virt.bin", size: 8704512 },
         initrd: { url: "image/alpine-initramfs-virt.bin", size: 7910993 },
-        cdrom: { url: "image/alpine-virt-3.25.1-x86.iso", size: 53477376 },
-        cmdline: "modules=loop,squashfs,sd-mod,usb-storage console=tty0 quiet",
-        // 联网：v86 通过 WISP 中转代理出网，客户机用 virtio-net 网卡
+        cdrom: { url: "image/alpine-virt-3.25.1-x86.iso", size: ISO_SIZE },
+        // 虚拟硬盘（hda）
+        hda: { buffer: diskBuf },
+        cmdline: "modules=loop,squashfs,sd-mod,usb-storage console=tty0 quiet alpine_repo=https://dl-cdn.alpinelinux.org/alpine/v3.25/main",
         network_relay_url: "wisps://wisp.mercurywork.shop/v86/",
         net_device: { type: "virtio" },
         autostart: true,
         screen_container: container,
         screen: { container: container }
       });
-    } catch (e) {
-      setStatus("错误：创建模拟器失败：" + (e && e.message ? e.message : e), true);
-      return;
+
+      emu.add_listener("download-progress", function (e) {
+        if (e && e.file_name && e.file_name.indexOf("wasm") !== -1) {
+          if (e.lengthComputable && e.total) {
+            setStatus("正在下载模拟器 wasm… " + Math.min(100, Math.round((e.loaded / e.total) * 100)) + "%");
+          } else {
+            setStatus("正在下载模拟器 wasm…");
+          }
+        } else if (e && e.file_name && e.file_name.indexOf("alpine") !== -1) {
+          var kpct = e.total ? Math.min(100, Math.round((e.loaded / e.total) * 100)) : 0;
+          setStatus("正在下载 Alpine ISO… " + kpct + "%");
+        }
+      });
+      emu.add_listener("download-error", function (e) {
+        setStatus("错误：下载失败 " + (e && e.file_name ? e.file_name : "未知文件"), true);
+      });
+      emu.add_listener("emulator-ready", function () { setStatus("正在启动 Linux…"); });
+      emu.add_listener("emulator-loaded", function () {
+        setStatus("Linux 启动中…");
+        setTimeout(function () {
+          if (!statusEl.classList.contains("error")) statusEl.classList.add("hidden");
+        }, 3000);
+      });
+      emu.add_listener("emulator-started", function () {
+        setTimeout(function () {
+          if (!statusEl.classList.contains("error")) statusEl.classList.add("hidden");
+        }, 5000);
+        resState.textContent = "运行中";
+        document.getElementById("dot").classList.remove("off");
+      });
+      emu.add_listener("emulator-stopped", function () {
+        resState.textContent = "已关机";
+        document.getElementById("dot").classList.add("off");
+      });
+      // 串口输出：ttyS0 的字节流送到下方的串口窗口
+      emu.add_listener("serial0-output-byte", function (b) {
+        serialWrite(String.fromCharCode(b));
+      });
+      return emu;
     }
 
-    emulator.add_listener("download-progress", function (e) {
-      if (e && e.file_name && e.file_name.indexOf("wasm") !== -1) {
-        if (e.lengthComputable && e.total) {
-          var pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
-          setStatus("正在下载模拟器 wasm… " + pct + "%");
-        } else {
-          setStatus("正在下载模拟器 wasm…");
-        }
-      } else if (e && e.file_name && e.file_name.indexOf("alpine") !== -1) {
-        var kpct = e.total ? Math.min(100, Math.round((e.loaded / e.total) * 100)) : 0;
-        setStatus("正在下载 Alpine ISO… " + kpct + "%");
-      }
-    });
+    var emulator = newEmulator();
+    window.emulator = emulator;
 
-    emulator.add_listener("download-error", function (e) {
-      var name = e && e.file_name ? e.file_name : "未知文件";
-      setStatus("错误：下载失败 " + name + "（请确认 serve 目录下文件存在且路径正确）", true);
-    });
-
-    emulator.add_listener("emulator-ready", function () {
-      setStatus("正在启动 Linux…");
-    });
-
-    emulator.add_listener("emulator-loaded", function () {
-      setStatus("Linux 启动中…");
-      // 几秒后隐藏状态文字，把屏幕完全留给虚拟机
-      setTimeout(function () {
-        statusEl.classList.add("hidden");
-      }, 3000);
-    });
-
-    emulator.add_listener("emulator-started", function () {
-      setTimeout(function () {
-        if (!statusEl.classList.contains("error")) {
-          statusEl.classList.add("hidden");
-        }
-      }, 5000);
-    });
-
-    // ---- 输入 ----
-    // VGA 文本模式：v86 的 keyboard adapter 会监听 window 键盘事件，
-    // 手机/输入法文字走 .phone_keyboard textarea（v86 自己处理 input 事件，不要再手动发按键）。
+    // ---- VGA 键盘输入（手机/输入法走隐藏 textarea，v86 自己处理 input 事件） ----
     var phoneKeyboard = container.querySelector(".phone_keyboard");
-
-    // 点屏幕：聚焦隐藏 textarea（弹出移动端键盘）
     container.addEventListener("click", function (ev) {
       if (phoneKeyboard) {
         phoneKeyboard.style.left = (window.scrollX + ev.clientX) + "px";
@@ -201,25 +224,116 @@
         phoneKeyboard.focus();
       }
     });
-
-    // 切标签页回来时把焦点还给终端，避免"输不进去字"
     function focusTerminal() {
       if (phoneKeyboard) phoneKeyboard.focus();
     }
-    document.addEventListener("visibilitychange", function () {
-      if (!document.hidden) focusTerminal();
-    });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) focusTerminal(); });
     window.addEventListener("focus", focusTerminal);
 
-    // 切页面回来时浏览器可能把内容放大：resize 后重设视口高度
+    // ---- 按钮 ----
+    var btnRestart = document.getElementById("btn_restart");
+    var btnShutdown = document.getElementById("btn_shutdown");
+    var btnDisk = document.getElementById("btn_download_disk");
+    var btnIso = document.getElementById("btn_download_iso");
+
+    function downloadBlob(blob, name) {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }
+
+    function getDiskBuffer() {
+      try {
+        var dev = emulator.v86.cpu.devices.ide.primary.master;
+        var buf = dev && dev.buffer;
+        if (buf && buf.buffer) return buf.buffer;
+      } catch (e) {}
+      return diskBuf;
+    }
+
+    btnDisk.addEventListener("click", function () {
+      if (!emulator) return;
+      var data = getDiskBuffer();
+      downloadBlob(new Blob([data], { type: "application/octet-stream" }), "alpine-disk.img");
+    });
+
+    btnIso.addEventListener("click", function () {
+      // ISO 是从同目录服务下载的；直接用 fetch 拿一份
+      fetch("image/alpine-virt-3.25.1-x86.iso").then(function (r) { return r.blob(); })
+        .then(function (b) { downloadBlob(b, "alpine-virt-3.25.1-x86.iso"); });
+    });
+
+    btnRestart.addEventListener("click", function () {
+      if (!emulator) return;
+      try {
+        // 重启前把当前硬盘内容保存下来，重启后用同一块盘
+        var data = getDiskBuffer();
+        lastImage = new Uint8Array(data);
+        emulator.restart();
+        resState.textContent = "重启中…";
+      } catch (e) {
+        setStatus("重启失败：" + e.message, true);
+      }
+    });
+
+    btnShutdown.addEventListener("click", function () {
+      if (!emulator) return;
+      try {
+        // 关机前先导出硬盘（用户要的"关机时下载硬盘内容"）
+        var data = getDiskBuffer();
+        downloadBlob(new Blob([data], { type: "application/octet-stream" }), "alpine-disk.img");
+      } catch (e) {}
+      try {
+        emulator.stop();
+        resState.textContent = "已关机";
+        document.getElementById("dot").classList.add("off");
+      } catch (e) {}
+    });
+
+    // ---- 资源窗口 ----
+    var resState = document.getElementById("res_state");
+    var resCpu = document.getElementById("res_cpu");
+    var resMem = document.getElementById("res_mem");
+    var resDisk = document.getElementById("res_disk");
+    var resCd = document.getElementById("res_cd");
+    var resSerial = document.getElementById("res_serial");
+
+    function fmtSize(n) {
+      if (n == null || isNaN(n)) return "—";
+      if (n > 1024 * 1024 * 1024) return (n / 1024 / 1024 / 1024).toFixed(2) + " GB";
+      if (n > 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + " MB";
+      if (n > 1024) return (n / 1024).toFixed(1) + " KB";
+      return n + " B";
+    }
+    var lastInstr = 0;
+    var lastT = Date.now();
+    setInterval(function () {
+      if (!emulator) return;
+      var t = Date.now();
+      var instr = 0;
+      try { instr = emulator.get_instruction_counter() || 0; } catch (e) {}
+      var dt = Math.max(1, t - lastT);
+      var ips = Math.max(0, instr - lastInstr) / dt * 1000;
+      lastInstr = instr; lastT = t;
+      resCpu.textContent = fmtSize(ips) + " insn/s";
+      resMem.textContent = MEM / 1024 / 1024 + " MB";
+      try {
+        var hd = emulator.v86.cpu.devices.ide.primary.master;
+        var cd = emulator.v86.cpu.devices.ide.secondary.master;
+        resDisk.textContent = hd && hd.sector_count ? fmtSize(hd.sector_count * 512) : "未挂载";
+        resCd.textContent = cd && cd.buffer ? "ISO 已挂载" : "空";
+      } catch (e) {}
+      resSerial.textContent = serialBuffer.length ? "有输出" : "空闲";
+    }, 1000);
+
+    // 切页面回来时修正尺寸
     window.addEventListener("resize", function () {
       document.documentElement.style.height = window.innerHeight + "px";
       document.body.style.height = window.innerHeight + "px";
-      var box = document.getElementById("screen");
-      if (box) box.style.height = (window.innerHeight - 30) + "px";
     });
-
-    window.emulator = emulator; // 便于调试
   })();
   </script>
 </body>

@@ -84,8 +84,10 @@
   <div id="toolbar">
     <button id="btn_restart" title="重启虚拟机">⟳ 重启</button>
     <button id="btn_shutdown" class="danger" title="关掉虚拟机">⏻ 关机</button>
-    <button id="btn_download_disk" title="把虚拟硬盘导出为 .img 文件">⬇ 下载硬盘</button>
+    <button id="btn_download_disk" title="把虚拟硬盘导出（可选择 raw 或 qcow2）">⬇ 下载硬盘</button>
+    <button id="btn_load_disk" title="从本地文件加载硬盘（支持专有 raw / qcow2）">⬆ 加载硬盘</button>
     <button id="btn_download_iso" title="下载正在使用的 Alpine ISO">⬇ 下载 ISO</button>
+    <input id="disk_file" type="file" accept=".img,.raw,.qcow2,.bin" style="display:none">
     <button id="btn_serial_clear" title="清空串口输出">清除串口</button>
   </div>
 
@@ -355,6 +357,82 @@
       return diskBuf;
     }
 
+    // ---- 硬盘格式 ----
+    // 专用 raw 的文件头：'Deepseek'（44 65 65 70 73 65 65 6b），后面跟 8 字节大端长度再跟原始数据
+    var SPECIAL_RAW_MAGIC = new Uint8Array([0x44,0x65,0x65,0x70,0x73,0x65,0x65,0x6b]);
+    var QCOW2_MAGIC = [0x51, 0x46, 0x49, 0xfb]; // "QFI\xfb"
+
+    function isSpecialRaw(bytes) {
+      if (bytes.length < 16) return false;
+      for (var i = 0; i < 8; i++) if (bytes[i] !== SPECIAL_RAW_MAGIC[i]) return false;
+      return true;
+    }
+    function isQcow2(bytes) {
+      if (bytes.length < 4) return false;
+      for (var i = 0; i < 4; i++) if (bytes[i] !== QCOW2_MAGIC[i]) return false;
+      return true;
+    }
+    // 把 raw 包装成专用格式：8 字节开头 + 8 字节长度（大端 uint64，用两个 32 位写）
+    function wrapSpecialRaw(buffer) {
+      var n = buffer.byteLength;
+      var out = new Uint8Array(16 + n);
+      out.set(SPECIAL_RAW_MAGIC, 0);
+      var dv = new DataView(out.buffer);
+      dv.setUint32(8, Math.floor(n / 4294967296) >>> 0);
+      dv.setUint32(12, n >>> 0);
+      out.set(new Uint8Array(buffer), 16);
+      return out;
+    }
+    function unwrapSpecialRaw(bytes) {
+      var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      var n = dv.getUint32(8) * 4294967296 + dv.getUint32(12);
+      return bytes.subarray(16, 16 + n);
+    }
+    // 极简 qcow2(v2/v3) 解析器：读取 header、L1/L2 表，按需解压/展开到线性 raw（仅支持未加密、非压缩、非外部数据文件）
+    function qcow2ToRaw(u8) {
+      var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+      var version = dv.getUint32(4);
+      if (version !== 2 && version !== 3) throw new Error("不支持的 qcow2 版本 " + version);
+      var clusterBits = dv.getUint32(20);
+      if (clusterBits < 9 || clusterBits > 21) throw new Error("qcow2 cluster_bits 异常");
+      var clusterSize = 1 << clusterBits;
+      var size = Number(dv.getBigUint64 ? dv.getBigUint64(24) : (dv.getUint32(24) + dv.getUint32(28) * 4294967296));
+      var l1Size = dv.getUint32(36);
+      var l1Offset = Number(dv.getBigUint64 ? dv.getBigUint64(40) : (dv.getUint32(40) + dv.getUint32(44) * 4294967296));
+      var out = new Uint8Array(size);
+      var l2Entries = clusterSize / 8;
+      var l1 = [];
+      for (var i = 0; i < l1Size; i++) {
+        var o = l1Offset + i * 8;
+        l1.push(Number(dv.getBigUint64 ? dv.getBigUint64(o) : (dv.getUint32(o) + dv.getUint32(o+4) * 4294967296)));
+      }
+      var seen = {};
+      for (var i2 = 0; i2 < l1.length; i2++) {
+        var l1e = l1[i2];
+        var l2off = l1e & 0x00fffffffffffe00;
+        if (!l2off) continue;
+        for (var j = 0; j < l2Entries; j++) {
+          var e = Number(dv.getBigUint64 ? dv.getBigUint64(l2off + j * 8) : 0);
+          if (!e) continue;
+          if (e & 0x4000000000000000) { // compressed: 不支持
+            throw new Error("qcow2 不支持压缩簇");
+          }
+          var host = e & 0x00fffffffffffe00;
+          var guestOff = (i2 * l2Entries + j) * clusterSize;
+          var copyLen = Math.min(clusterSize, size - guestOff);
+          if (copyLen <= 0) break;
+          if (e & 0x8000000000000000) { // zero cluster
+            continue;
+          }
+          out.set(u8.subarray(host, host + copyLen), guestOff);
+        }
+      }
+      return out;
+    }
+    function bytesToArrayBuffer(u8) {
+      return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+    }
+
     // 分块流式下载：避免一次性 new Blob([256MB]) + ArrayBuffer 拷贝把移动浏览器内存打爆
     function streamDownload(buffer, name) {
       try {
@@ -390,8 +468,113 @@
 
     btnDisk.addEventListener("click", function () {
       if (!emulator) return;
+      var fmt = "raw";
+      try { fmt = (window.prompt("下载格式：raw 或 qcow2", "raw") || "raw").toLowerCase(); } catch (e) {}
       var data = getDiskBuffer();
-      streamDownload(data, "alpine-disk.img");
+      if (fmt === "qcow2") {
+        // 生成最小 qcow2 v3：无压缩，cluster 一次写入（新文件）
+        try {
+          var q = rawToQcow2(new Uint8Array(data));
+          streamDownload(q.buffer, "alpine-disk.qcow2");
+        } catch (e) { setStatus("qcow2 生成失败：" + e.message, true); }
+      } else {
+        streamDownload(wrapSpecialRaw(data).buffer, "alpine-disk.img");
+      }
+    });
+
+    // 把线性 raw 包成 qcow2(v3)：header + L1/L2 + 数据簇
+    function rawToQcow2(raw) {
+      var clusterSize = 65536, clusterBits = 16;
+      var size = raw.length;
+      var dataClusters = Math.ceil(size / clusterSize);
+      var l2Size = clusterSize; // 64K/8 = 8192 entries * 8 = 64K，正好 1 个簇
+      var l1Cluster = Math.ceil(Math.ceil(dataClusters / (clusterSize / 8)) * 8 / clusterSize);
+      var headerSize = 104; // v3 header
+      var l1Count = Math.ceil(dataClusters / (clusterSize / 8));
+      var l1Bytes = l1Count * 8;
+      // 所有簇边界都要 clusterSize 对齐：L1 簇、每个 L2 簇、每个数据簇
+      var l1Offset = Math.ceil(headerSize / 8) * 8;          // 104 已对齐
+      var l1ClusterEnd = Math.ceil((l1Offset + l1Bytes) / clusterSize) * clusterSize;
+      var l2Offset = l1ClusterEnd;
+      var dataOffset = l2Offset + Math.max(1, l1Count) * clusterSize;
+      var total = dataOffset + dataClusters * clusterSize;
+      var out = new Uint8Array(total);
+      var dv = new DataView(out.buffer);
+      // header
+      out.set([0x51,0x46,0x49,0xfb], 0);           // magic
+      dv.setUint32(4, 3);                          // version 3
+      dv.setUint32(8, 0); dv.setUint32(12, 0);     // backing_file_offset (8 bytes)
+      dv.setUint32(16, 0);                         // backing_file_size
+      dv.setUint32(20, clusterBits);               // cluster_bits
+      dv.setUint32(24, Math.floor(size / 4294967296)); // size high
+      dv.setUint32(28, size >>> 0);                    // size low
+      dv.setUint32(32, 0);                         // crypt_method
+      dv.setUint32(36, l1Count);                   // l1_size
+      dv.setUint32(40, 0);                         // l1_table_offset high
+      dv.setUint32(44, l1Offset >>> 0);            // l1_table_offset low
+      dv.setUint32(48, 0); dv.setUint32(52, 0);    // refcount_table_offset
+      dv.setUint32(56, 0);                         // refcount_table_clusters
+      dv.setUint32(60, 0);                         // nb_snapshots
+      dv.setUint32(64, 0); dv.setUint32(68, 0);    // snapshots_offset
+      dv.setUint32(72, 0); dv.setUint32(76, 0);    // incompatible_features
+      dv.setUint32(80, 0); dv.setUint32(84, 0);    // compatible_features
+      dv.setUint32(88, 0); dv.setUint32(92, 0);    // autoclear_features
+      dv.setUint32(96, 4);                         // refcount_order
+      dv.setUint32(100, 104);                      // header_length
+      // L1: 每个 L2 簇指针指向对应 L2 簇，低位 cookie 0
+      for (var l2 = 0; l2 < l1Count; l2++) {
+        dv.setUint32(l1Offset + l2 * 8, 0);
+        dv.setUint32(l1Offset + l2 * 8 + 4, (l2Offset + l2 * clusterSize) >>> 0);
+      }
+      // L2 表项 + 数据拷贝
+      for (var c = 0; c < dataClusters; c++) {
+        var l2i = Math.floor(c / (clusterSize / 8));
+        var slot = c % (clusterSize / 8);
+        var entOff = l2Offset + l2i * clusterSize + slot * 8;
+        var dst = dataOffset + c * clusterSize;
+        dv.setUint32(entOff, 0);
+        dv.setUint32(entOff + 4, dst >>> 0);
+        var src = c * clusterSize;
+        out.set(raw.subarray(src, Math.min(src + clusterSize, size)), dst);
+      }
+      return out;
+    }
+
+    var diskFile = document.getElementById("disk_file");
+    document.getElementById("btn_load_disk").addEventListener("click", function () {
+      if (!emulator) return;
+      diskFile.value = "";
+      diskFile.click();
+    });
+    diskFile.addEventListener("change", function () {
+      var f = diskFile.files && diskFile.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var u8 = new Uint8Array(reader.result);
+          var raw;
+          if (isSpecialRaw(u8)) {
+            raw = unwrapSpecialRaw(u8);
+          } else if (isQcow2(u8)) {
+            raw = qcow2ToRaw(u8);
+          } else {
+            raw = u8; // 普通 raw
+          }
+          // 复制到新的 ArrayBuffer（磁盘大小可能不同，重建 VM 的 hda）
+          var ab = bytesToArrayBuffer(raw);
+          diskBuf = ab;
+          lastImage = null;
+          emulator.destroy();
+          emulator = newEmulator();
+          window.emulator = emulator;
+          attachDriveStats();
+          setStatus("硬盘已加载：" + f.name + "（" + (raw.length / 1024 / 1024).toFixed(1) + " MB）");
+        } catch (e) {
+          setStatus("加载硬盘失败：" + e.message, true);
+        }
+      };
+      reader.readAsArrayBuffer(f);
     });
 
     btnIso.addEventListener("click", function () {

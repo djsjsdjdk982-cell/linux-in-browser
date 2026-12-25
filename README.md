@@ -62,3 +62,8 @@ http://127.0.0.1:8080/index.html
 ## Contributors
 
 - [DeepSeek](https://www.deepseek.com/) — project author (built this browser Linux for v86)
+
+- 硬盘下载（「⬇ 下载硬盘」）：点后选择 `raw` 或 `qcow2`；raw 输出带专属文件头（`Deepseek`，
+  即 44 65 65 70 73 65 65 6b + 8 字节长度），qcow2 是 v3 无压缩格式
+- 硬盘加载（「⬆ 加载硬盘」）：自动识别——带专属 raw 头 → 解包；QCOW2 魔数 `QFI\xfb` → 用 qcow2 解析器；
+  否则按普通 raw 处理，加载后重建虚拟机

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>在浏览器本地启动 Linux · v86</title>
 <style>
-  html, body { height: 100%; margin: 0; padding: 0; background: #000; color: #ddd;
+  html, body { height: 100%; height: 100dvh; margin: 0; padding: 0; background: #000; color: #ddd;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; overflow: hidden; }
   body { display: flex; flex-direction: column; }
   #header { flex: 0 0 auto; padding: 6px 10px; font-size: 12px; line-height: 1.4; color: #9aa0a6;
@@ -18,8 +18,8 @@
   #toolbar button:hover { background: #242424; }
   #toolbar button:disabled { opacity: .4; cursor: default; }
   #toolbar button.danger { border-color: #6b2e2e; color: #ff9d9d; }
-  #screen { flex: 1 1 auto; position: relative; min-height: 0; background: #000; overflow: auto; outline: none; }
-  #screen_container { position: relative; min-height: 100%; background: #000; padding: 6px 8px; box-sizing: border-box; }
+  #screen { flex: 1 1 0; position: relative; min-height: 0; background: #000; overflow: auto; outline: none; }
+  #screen_container { position: relative; background: #000; padding: 6px 8px; box-sizing: border-box; }
   /* v86 会把文本层 div 直接 append 到 #screen_container（不带 class）；
      用 :not(.phone_keyboard) 匹配容器里的 div 层，再统一行高 */
   #screen_container > div { white-space: pre; font: 14px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
@@ -38,7 +38,7 @@
   #serial_wrap .bar .sp { flex: 1 1 auto; }
   #serial_wrap .bar button { font: inherit; font-size: 11px; padding: 1px 7px; border-radius: 3px; border: 1px solid #333;
     background: #171717; color: #bbb; cursor: pointer; }
-  #serial_out { flex: 1 1 auto; margin: 0; padding: 3px 8px; overflow: auto; white-space: pre-wrap; word-break: break-all;
+  #serial_out { flex: 1 1 auto; min-height: 0; margin: 0; padding: 3px 8px; overflow: auto; white-space: pre-wrap; word-break: break-all;
     font: 12px/14px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; color: #b8e0b8; background: #050505; }
   #serial_in { flex: 0 0 auto; margin: 0 8px 4px; padding: 3px 6px; border: 1px solid #2a2a2a; border-radius: 3px;
     background: #0e0e0e; color: #ddd; font: 12px/15px ui-monospace, monospace; outline: none; }

@@ -187,7 +187,7 @@ p+(l-p)),h.setUint16(0,n.sport),h.setUint16(2,n.dport),h.setUint32(4,n.seq),h.se
 0);f.setUint8(6,64);f.setUint8(8,b.ipv4.ttl||32);f.setUint8(9,b.ipv4.proto);f.setUint16(10,0);Fb(12,b.ipv4.src,f,a);Fb(16,b.ipv4.dest,f,a);f.setUint16(10,Gb(20,0,f,a));e+=g}return d.call(c,0,e)}
 function Ib(a,b){fetch(`https://${b.doh_server||"cloudflare-dns.com"}/dns-query`,{method:"POST",headers:[["content-type","application/dns-message"]],body:a.udp.data}).then(async c=>{c={eth:{ethertype:2048,src:b.router_mac,dest:a.eth.src},ipv4:{proto:17,src:b.router_ip,dest:a.ipv4.src},udp:{sport:53,dport:a.udp.sport,data:new Uint8Array(await c.arrayBuffer())}};b.receive(Hb(b.eth_encoder_buf,c))});return!0}
 function Qb(c,b){try{
-  const q=c.udp.data; if(!q||!q.length) return;
+  const q=c.udp.data; if(!q||!q.length) return; window.__dnsQ=(window.__dnsQ||0)+1; window.__dnsLastQ=Date.now();
   const tcp=new Uint8Array(2+q.length); tcp[0]=(q.length>>8)&255; tcp[1]=q.length&255; tcp.set(q,2);
   let buf=new Uint8Array(0), need=-1, cb=null;
   const conn={ sport:53, on(ev,fn){ if(ev==='data') cb=fn; }, accept(){},
@@ -196,10 +196,11 @@ function Qb(c,b){try{
     close(){} };
   b.on_tcp_connection(conn, { ipv4:{ dest:[1,1,1,1] } });
   if(cb) cb(tcp);
-}catch(e){ console.warn('WISP DNS failed: '+e); }}
+}catch(e){ window.__dnsErr=String(e); console.warn('WISP DNS failed: '+e); }}
 function concatU8(a,b){ const o=new Uint8Array(a.length+b.length); o.set(a,0); o.set(b,a.length); return o; }
 function answerGuestDns(b,c,resp){
   try{
+    window.__dnsA=(window.__dnsA||0)+1; window.__dnsLastA=Date.now();
     const a={}; a.eth={ethertype:2048,src:b.router_mac,dest:c.eth.src};
     a.ipv4={proto:17,src:b.router_ip,dest:c.ipv4.src};
     a.udp={sport:53,dport:c.udp.sport,data:resp};

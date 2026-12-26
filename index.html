@@ -125,6 +125,7 @@
     <span>光驱读 <b id="res_cd_r">—</b>/写 <b id="res_cd_w">—</b></span>
     <span>硬盘读 <b id="res_disk_r">—</b>/写 <b id="res_disk_w">—</b></span>
     <span>串口 <b id="res_serial">—</b></span>
+    <span>DNS <b id="res_dns">—</b></span>
   </div>
 
   <!-- 启动前设置：先确认 CPU 频率（200-500 MHz），再启动 -->
@@ -651,6 +652,7 @@
         resCd.textContent = cd && cd.buffer ? "ISO 已挂载" : "空";
       } catch (e) {}
       resSerial.textContent = serialBuffer.length ? "有输出" : "空闲";
+      (function(){ var dq=window.__dnsQ||0, da=window.__dnsA||0; var t=""; if(window.__dnsErr) t=window.__dnsErr; else if(dq||da) t=dq+"问/"+da+"答"; else t="—"; var el=document.getElementById("res_dns"); if(el) el.textContent=t; })();
       resCdR.textContent = fmtSize(io.cdR);
       resCdW.textContent = fmtSize(io.cdW);
       resDiskR.textContent = fmtSize(io.diskR);

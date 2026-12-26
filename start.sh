@@ -4,7 +4,7 @@
 # 页面里的 network_relay_url 指向 ws://127.0.0.1:8080/ ，由本进程处理，不需要第三方中转。
 cd "$(dirname "$0")" || exit 1
 PORT="${PORT:-8080}"
-HOST="${HOST:-127.0.0.1}"
+HOST="${HOST:-0.0.0.0}"
 
 if [ ! -x node_modules/.bin/wisp-js-server ]; then
   echo "缺少依赖：请先在本目录执行  npm install  （需要 @mercuryworkshop/wisp-js）" >&2

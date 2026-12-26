@@ -18,7 +18,7 @@
   #toolbar button:hover { background: #242424; }
   #toolbar button:disabled { opacity: .4; cursor: default; }
   #toolbar button.danger { border-color: #6b2e2e; color: #ff9d9d; }
-  #screen { flex: 1 1 auto; position: relative; min-height: 0; background: #000; overflow: hidden; outline: none; }
+  #screen { flex: 1 1 auto; position: relative; min-height: 0; background: #000; overflow: auto; outline: none; }
   #screen_container { position: relative; min-height: 100%; background: #000; padding: 6px 8px; box-sizing: border-box; }
   #screen_container .text_screen { white-space: pre; font: 14px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
     color: #ccc; text-align: left; }
@@ -659,6 +659,18 @@
       document.documentElement.style.height = window.innerHeight + "px";
       document.body.style.height = window.innerHeight + "px";
     });
+
+    // ---- 长输出自动滚到底部（VGA 25 行固定，窗口矮时会被裁；用户接近底部时自动跟随）----
+    (function () {
+      var box = document.getElementById("screen");
+      var mo = new MutationObserver(function () {
+        setTimeout(function () {
+          var nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 60;
+          if (nearBottom || box.scrollTop === 0) box.scrollTop = box.scrollHeight;
+        }, 30);
+      });
+      mo.observe(container, { childList: true, subtree: true, characterData: true });
+    })();
   })();
   </script>
 </body>

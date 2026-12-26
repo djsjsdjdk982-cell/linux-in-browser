@@ -20,8 +20,11 @@
   #toolbar button.danger { border-color: #6b2e2e; color: #ff9d9d; }
   #screen { flex: 1 1 auto; position: relative; min-height: 0; background: #000; overflow: auto; outline: none; }
   #screen_container { position: relative; min-height: 100%; background: #000; padding: 6px 8px; box-sizing: border-box; }
-  #screen_container .text_screen { white-space: pre; font: 14px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  /* v86 会把文本层 div 直接 append 到 #screen_container（不带 class）；
+     用 :not(.phone_keyboard) 匹配容器里的 div 层，再统一行高 */
+  #screen_container > div { white-space: pre; font: 14px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
     color: #ccc; text-align: left; }
+  #screen_container > div > div { white-space: pre; height: 16px; line-height: 16px; overflow: hidden; }
   .phone_keyboard { position: absolute; opacity: 0; width: 1px; height: 1px; border: 0; padding: 0; margin: 0;
     overflow: hidden; resize: none; background: transparent; color: transparent; pointer-events: none; outline: none; }
   #status { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: 13px; color: #9aa0a6;

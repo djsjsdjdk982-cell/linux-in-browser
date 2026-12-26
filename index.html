@@ -32,7 +32,7 @@
   #status.error { color: #ff6b6b; }
   #status.hidden { display: none; }
   /* 串口窗口 */
-  #serial_wrap { flex: 0 0 112px; display: flex; flex-direction: column; border-top: 1px solid #1f1f1f; background: #050505; }
+  #serial_wrap { flex: 0 0 112px; height: 112px; max-height: 112px; overflow: hidden; box-sizing: border-box; display: flex; flex-direction: column; border-top: 1px solid #1f1f1f; background: #050505; }
   #serial_wrap .bar { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 2px 8px; font-size: 11px;
     color: #8a8f99; background: #0d0d0d; border-bottom: 1px solid #1a1a1a; }
   #serial_wrap .bar .sp { flex: 1 1 auto; }
@@ -70,7 +70,7 @@
     #toolbar { padding: 3px 6px; gap: 4px; }
     #toolbar button { font-size: 11px; padding: 2px 7px; }
     #screen { flex: 1 1 55%; order: 1; min-width: 0; }
-    #serial_wrap { flex: 1 1 45%; order: 2; min-width: 0; flex-direction: column; border-top: 0; border-left: 1px solid #1f1f1f; height: auto; }
+    #serial_wrap { flex: 1 1 45%; order: 2; min-width: 0; min-height: 0; max-height: none; height: auto; overflow: hidden; flex-direction: column; border-top: 0; border-left: 1px solid #1f1f1f; }
     #serial_wrap .bar { padding: 1px 6px; font-size: 10px; }
     #serial_out { font-size: 10px; line-height: 12px; padding: 2px 6px; min-height: 0; }
     #serial_in { margin: 0 6px 3px; padding: 2px 5px; font-size: 11px; }

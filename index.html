@@ -59,6 +59,10 @@
   #bootcfg input[type=range] { flex: 1 1 auto; accent-color: #3c9; }
   #bootcfg .val { min-width: 64px; text-align: right; color: #7ec; font-variant-numeric: tabular-nums; }
   #bootcfg .hint { color: #8a8f99; font-size: 11px; margin-top: 6px; }
+  #bootcfg .chk { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:13px; }
+  #bootcfg .row input[type=file] { flex: 1 1 auto; min-width: 0; font-size: 12px; }
+  #toolbar input[type=range] { flex: 0 0 auto; width: 92px; accent-color: #3c9; margin-left: 4px; }
+  #toolbar .sep { color: #444; margin: 0 5px; font-size: 11px; }
   #bootcfg .go { display: block; width: 100%; margin-top: 14px; padding: 9px 0; font: inherit; font-size: 14px;
     border-radius: 6px; border: 1px solid #2e6; background: #17432a; color: #dffbe9; cursor: pointer; }
   #bootcfg .go:hover { background: #1d5a37; }
@@ -92,6 +96,16 @@
     <button id="btn_download_iso" title="下载正在使用的 Alpine ISO">⬇ 下载 ISO</button>
     <input id="disk_file" type="file" accept=".img,.raw,.qcow2,.bin" style="display:none">
     <button id="btn_serial_clear" title="清空串口输出">清除串口</button>
+    <button id="btn_pause" title="暂停/继续虚拟机">⏸ 暂停</button>
+    <button id="btn_fullscreen" title="全屏显示">⛶ 全屏</button>
+    <input id="vga_scale" type="range" min="50" max="200" step="10" value="100" title="VGA 缩放">
+    <span class="sep" id="scale_val">100%</span>
+    <button id="btn_cad" title="向虚拟机发送 Ctrl+Alt+Del">Ctrl+Alt+Del</button>
+    <button id="btn_save_serial" title="把串口输出保存为文件">保存串口</button>
+    <button id="btn_save_disk_local" title="把虚拟硬盘保存到浏览器本地存储">保存硬盘到本地</button>
+    <button id="btn_load_local_disk" title="从浏览器本地存储恢复虚拟硬盘">恢复本地硬盘</button>
+    <input id="inject_text" placeholder="发送文本到虚拟机" title="向虚拟机内核键盘输入文本">
+    <button id="btn_inject" title="发送上述文本到虚拟机">发送</button>
   </div>
 
   <div id="screen">
@@ -137,7 +151,13 @@
         <input id="cpu_range" type="range" min="200" max="500" step="1" value="300">
         <span class="val" id="cpu_val">300 MHz</span>
       </div>
-      <div class="hint">内存固定 1024 MB。确认后开始启动虚拟机。</div>
+      <div class="row">
+        <span>虚拟硬盘</span>
+        <input id="boot_disk_file" type="file" accept=".img,.raw,.qcow2,.bin">
+      </div>
+      <div class="hint">可以先选一个硬盘文件（支持专有 raw / qcow2 / 普通 raw）；不选则用空白 256MB 盘。勾选下面后将从该硬盘启动。</div>
+      <div class="hint" id="boot_disk_info" style="color:#dffbe9"></div>
+      <label class="chk"><input type="checkbox" id="boot_from_disk"> 从硬盘启动（不加载 ISO 根系统）</label>
       <button class="go" id="boot_go">开始启动</button>
     </div>
   </div>
@@ -196,30 +216,42 @@
     // 虚拟硬盘：一块内存里的 ArrayBuffer。用 lastImage 作为热重启时的 backing。
     var diskBuf = new ArrayBuffer(DISK_SIZE);
     var lastImage = null;
+    var prebootDisk = null;   // 启动前选好的硬盘（ArrayBuffer），点开始时生效
+    var bootFromDiskFlag = false;  // 上一次启动是否从硬盘引导（重启时沿用）
 
-    function newEmulator() {
-      setStatus("正在加载 Alpine ISO…");
+    function newEmulator(opts) {
+      opts = opts || {};
+      var disk = opts.disk || diskBuf;
+      var bootFromDisk = !!opts.bootFromDisk;
+      bootFromDiskFlag = bootFromDisk;
+      setStatus(bootFromDisk ? "正在从硬盘启动…" : "正在加载 Alpine ISO…");
       serialBuffer = "";
       serialOut.textContent = "";
-      var emu = new window.V86({
+      var cfg = {
         wasm_path: "build/v86.wasm",
         memory_size: MEM,
         vga_memory_size: 8 * 1024 * 1024,
         bios: { url: "bios/seabios.bin", size: 131072 },
         vga_bios: { url: "bios/vgabios.bin", size: 36352 },
-        // 直接引导内核 + initramfs，跳过 ISOLINUX 的 boot: 提示符
-        bzimage: { url: "image/alpine-vmlinuz-virt.bin", size: 8704512 },
-        initrd: { url: "image/alpine-initramfs-virt.bin", size: 8032697 },
-        cdrom: { url: "image/alpine-virt-3.25.1-x86.iso", size: ISO_SIZE },
         // 虚拟硬盘（hda）
-        hda: { buffer: diskBuf },
-        cmdline: "modules=loop,squashfs,sd-mod,usb-storage,virtio_net console=tty0 quiet alpine_repo=https://dl-cdn.alpinelinux.org/alpine/v3.25/main pkgs=alpine-conf,alpine-base,ca-certificates-bundle,ca-certificates,curl",
+        hda: { buffer: disk },
         network_relay_url: "wisp://" + location.hostname + ":" + location.port + "/",
         net_device: { type: "virtio" },
         autostart: true,
         screen_container: container,
         screen: { container: container }
-      });
+      };
+      if (bootFromDisk) {
+        // 从硬盘启动：不加载内核/ISO，让 SeaBIOS 从 hda 引导（BootOrder.HARDDISK_CD_FLOPPY = 0x132）
+        cfg.boot_order = 0x132;
+      } else {
+        // 直接引导内核 + initramfs，跳过 ISOLINUX 的 boot: 提示符
+        cfg.bzimage = { url: "image/alpine-vmlinuz-virt.bin", size: 8704512 };
+        cfg.initrd = { url: "image/alpine-initramfs-virt.bin", size: 8032697 };
+        cfg.cdrom = { url: "image/alpine-virt-3.25.1-x86.iso", size: ISO_SIZE };
+        cfg.cmdline = "modules=loop,squashfs,sd-mod,usb-storage,virtio_net console=tty0 quiet alpine_repo=https://dl-cdn.alpinelinux.org/alpine/v3.25/main pkgs=alpine-conf,alpine-base,ca-certificates-bundle,ca-certificates,curl";
+      }
+      var emu = new window.V86(cfg);
 
       emu.add_listener("download-progress", function (e) {
         if (e && e.file_name && e.file_name.indexOf("wasm") !== -1) {
@@ -268,13 +300,45 @@
     function syncCpu() {
       CPU_MAX = Number(cpuRange.value) * 1e6;
       cpuVal.textContent = cpuRange.value + " MHz";
+      try { localStorage.setItem("cpu_mhz", cpuRange.value); } catch (e) {}
     }
+    try {
+      var savedCpu = localStorage.getItem("cpu_mhz");
+      if (savedCpu) cpuRange.value = savedCpu;
+      var savedBoot = localStorage.getItem("boot_from_disk");
+      if (savedBoot === "1") document.getElementById("boot_from_disk").checked = true;
+    } catch (e) {}
     cpuRange.addEventListener("input", syncCpu);
     syncCpu();
     var emulator = null;
+    var bootDiskFile = document.getElementById("boot_disk_file");
+    var bootFromDiskBox = document.getElementById("boot_from_disk");
+    var bootDiskInfo = document.getElementById("boot_disk_info");
+    // 选择硬盘文件后在点击开始前解析成 ArrayBuffer（支持专用 raw / qcow2 / 普通 raw）
+    bootDiskFile.addEventListener("change", function () {
+      var f = bootDiskFile.files && bootDiskFile.files[0];
+      if (!f) { prebootDisk = null; if (bootDiskInfo) bootDiskInfo.textContent = ""; return; }
+      setStatus("正在读取硬盘文件…");
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var u8 = new Uint8Array(reader.result);
+          var raw;
+          if (isSpecialRaw(u8)) raw = unwrapSpecialRaw(u8);
+          else if (isQcow2(u8)) raw = qcow2ToRaw(u8);
+          else raw = u8;
+          prebootDisk = bytesToArrayBuffer(raw);
+          if (bootDiskInfo) bootDiskInfo.textContent = "已选硬盘：" + f.name + "（" + (raw.length / 1024 / 1024).toFixed(1) + " MB）";
+          setStatus("硬盘已选择：" + f.name + "（" + (raw.length / 1024 / 1024).toFixed(1) + " MB）");
+        } catch (e) { prebootDisk = null; if (bootDiskInfo) bootDiskInfo.textContent = ""; setStatus("读取硬盘失败：" + e.message, true); }
+      };
+      reader.readAsArrayBuffer(f);
+    });
     document.getElementById("boot_go").addEventListener("click", function () {
+      if (bootFromDiskBox.checked && !prebootDisk) { setStatus("请先选择一个可引导的硬盘", true); return; }
       bootCfg.style.display = "none";
-      emulator = newEmulator();
+      paused = false; resetPauseButton();
+      emulator = newEmulator({ disk: prebootDisk || diskBuf, bootFromDisk: bootFromDiskBox.checked });
       window.emulator = emulator;
       attachDriveStats();
       refreshEmuRefs();
@@ -590,6 +654,7 @@
       if (!emulator) return;
       try {
         emulator.restart();
+        paused = false; resetPauseButton();
         resState.textContent = "重启中…";
       } catch (e) {
         setStatus("重启失败：" + e.message, true);
@@ -600,9 +665,162 @@
       if (!emulator) return;
       // 先关机释放 CPU，再导出硬盘（避免下载时 VM 还在分配内存）
       try { emulator.stop(); } catch (e) {}
+      paused = false; resetPauseButton();
       resState.textContent = "已关机";
       document.getElementById("dot").classList.add("off");
       streamDownload(getDiskBuffer(), "alpine-disk.img");
+    });
+
+    // ---- 暂停 / 继续 ----
+    var paused = false;
+    function resetPauseButton() {
+      var b = document.getElementById("btn_pause");
+      if (b) b.textContent = "⏸ 暂停";
+    }
+    document.getElementById("btn_pause").addEventListener("click", function () {
+      if (!emulator) return;
+      try {
+        if (paused) {
+          emulator.run(); paused = false;
+          resetPauseButton();
+          resState.textContent = "运行中";
+          document.getElementById("dot").classList.remove("off");
+        } else {
+          emulator.stop(); paused = true;
+          var b = document.getElementById("btn_pause");
+          if (b) b.textContent = "▶ 继续";
+          resState.textContent = "已暂停";
+          document.getElementById("dot").classList.add("off");
+        }
+      } catch (e) { setStatus("暂停/继续失败：" + e.message, true); }
+    });
+
+    // ---- 全屏 ----
+    var screenBox = document.getElementById("screen");
+    document.getElementById("btn_fullscreen").addEventListener("click", function () {
+      try {
+        if (document.fullscreenElement) { document.exitFullscreen(); return; }
+        if (screenBox.requestFullscreen) screenBox.requestFullscreen();
+        else if (screenBox.webkitRequestFullscreen) screenBox.webkitRequestFullscreen();
+      } catch (e) { setStatus("全屏失败：" + e.message, true); }
+    });
+
+    // ---- VGA 缩放（transform scale，记忆到 localStorage）----
+    var vgaScale = document.getElementById("vga_scale");
+    var scaleVal = document.getElementById("scale_val");
+    function applyScale() {
+      var v = Number(vgaScale.value) / 100;
+      container.style.transform = "scale(" + v + ")";
+      container.style.transformOrigin = "0 0";
+      scaleVal.textContent = vgaScale.value + "%";
+      try { localStorage.setItem("vga_scale", vgaScale.value); } catch (e) {}
+    }
+    try { var savedScale = localStorage.getItem("vga_scale"); if (savedScale) vgaScale.value = savedScale; } catch (e) {}
+    vgaScale.addEventListener("input", applyScale);
+    applyScale();
+
+    // ---- Ctrl+Alt+Del（扫描码：按下 1D 38 53，抬起 D3 B8 9D）----
+    document.getElementById("btn_cad").addEventListener("click", function () {
+      if (!emulator) return;
+      try {
+        var pr2 = emulator.keyboard_send_scancodes([0x1D, 0x38, 0x53, 0xD3, 0xB8, 0x9D]);
+        if (pr2 && pr2.catch) pr2.catch(function () {});
+        setStatus("已发送 Ctrl+Alt+Del");
+      } catch (e) { setStatus("发送失败：" + e.message, true); }
+    });
+
+    // ---- 保存串口输出为文件 ----
+    document.getElementById("btn_save_serial").addEventListener("click", function () {
+      if (!serialBuffer) { setStatus("串口还没有输出", true); return; }
+      var d = new Date();
+      function pad(n) { return (n < 10 ? "0" : "") + n; }
+      var name = "serial-" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+                  "-" + pad(d.getHours()) + pad(d.getMinutes()) + ".txt";
+      downloadBlob(new Blob([serialBuffer], { type: "text/plain" }), name);
+    });
+
+    // ---- 硬盘持久化到浏览器本地（IndexedDB 单槽）----
+    var LOCAL_DB = "linux-in-browser-disk";
+    function localDb() {
+      return new Promise(function (resolve, reject) {
+        var req = indexedDB.open(LOCAL_DB, 1);
+        req.onupgradeneeded = function (ev) { ev.target.result.createObjectStore("disk", { keyPath: "id" }); };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error); };
+      });
+    }
+    function localDiskPut(blob) {
+      return localDb().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var tx = db.transaction("disk", "readwrite");
+          tx.objectStore("disk").put({ id: "main", data: blob, ts: Date.now() });
+          tx.oncomplete = function () { db.close(); resolve(); };
+          tx.onerror = function () { db.close(); reject(tx.error); };
+          tx.onabort = function () { db.close(); reject(tx.error || new Error("存储被中止（可能超出配额）")); };
+        });
+      });
+    }
+    function localDiskGet() {
+      return localDb().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var tx = db.transaction("disk", "readonly");
+          var g = tx.objectStore("disk").get("main");
+          g.onsuccess = function () { db.close(); resolve(g.result || null); };
+          g.onerror = function () { db.close(); reject(g.error); };
+        });
+      });
+    }
+    document.getElementById("btn_save_disk_local").addEventListener("click", function () {
+      if (!emulator) { setStatus("虚拟机还没启动", true); return; }
+      setStatus("正在把硬盘保存到浏览器本地…（约需几秒）");
+      try {
+        localDiskPut(new Blob([getDiskBuffer()])).then(function () {
+          setStatus("硬盘已保存到浏览器本地");
+        }).catch(function (e) {
+          setStatus("保存失败：" + (e && e.message ? e.message : e) + "（可能超出浏览器存储配额）", true);
+        });
+      } catch (e) { setStatus("保存失败：" + e.message, true); }
+    });
+    document.getElementById("btn_load_local_disk").addEventListener("click", function () {
+      setStatus("正在读取浏览器本地硬盘…");
+      localDiskGet().then(function (rec) {
+        if (!rec || !rec.data) throw new Error("本地还没有保存过硬盘");
+        return rec.data.arrayBuffer ? rec.data.arrayBuffer() : new Promise(function (res, rej) {
+          var r = new FileReader();
+          r.onload = function () { res(r.result); };
+          r.onerror = function () { rej(r.error); };
+          r.readAsArrayBuffer(rec.data);
+        });
+      }).then(function (ab) {
+        diskBuf = ab; prebootDisk = ab;
+        if (bootDiskInfo) bootDiskInfo.textContent = "已恢复本地硬盘（" + (ab.byteLength / 1024 / 1024).toFixed(1) + " MB），重启后生效";
+        setStatus("本地硬盘已恢复；点「开始启动」或「重启」生效");
+      }).catch(function (e) {
+        setStatus("恢复失败：" + (e && e.message ? e.message : e), true);
+      });
+    });
+
+    // ---- 发送文本到虚拟机（键盘注入）----
+    var injectText = document.getElementById("inject_text");
+    function sendInject() {
+      if (!emulator) { setStatus("虚拟机还没启动", true); return; }
+      var t = injectText.value;
+      if (!t) return;
+      try {
+        var pr = emulator.keyboard_send_text(t);
+        if (pr && pr.catch) pr.catch(function () {});
+        injectText.value = "";
+        setStatus("已发送 " + t.length + " 个字符到虚拟机");
+      } catch (e) { setStatus("发送失败：" + e.message, true); }
+    }
+    document.getElementById("btn_inject").addEventListener("click", sendInject);
+    injectText.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { sendInject(); ev.preventDefault(); }
+    });
+
+    // ---- 记住「从硬盘启动」选择 ----
+    if (bootFromDiskBox) bootFromDiskBox.addEventListener("change", function () {
+      try { localStorage.setItem("boot_from_disk", bootFromDiskBox.checked ? "1" : "0"); } catch (e) {}
     });
 
     // ---- 资源窗口 ----

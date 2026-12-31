@@ -12,7 +12,15 @@
 - `image/alpine-virt-3.25.1-x86.iso` — Alpine Linux 3.25.1 (x86) 官方 ISO，作为光驱直接启动
 - `start.sh` — 启动本地静态服务器的脚本
 
-## 如何启动
+## 在线链接
+
+GitHub Pages 已启用，可通过以下链接直接使用（无需本地启动服务器）：
+
+```
+https://djsjsdjdk982-cell.github.io/linux-in-browser/
+```
+
+## 如何启动（本地）
 
 > 网络：`start.sh` 会同时启动静态服务和一个**本地 WISP 中转**（`@mercuryworkshop/wisp-js`，同一个端口 8080），
 > 页面里的 `network_relay_url` 指向 `ws://<当前主机>:<端口>/`，不需要第三方中转。
@@ -25,32 +33,23 @@ npm install
 
 启动后，在浏览器打开：`http://127.0.0.1:8080/index.html`
 
-## 如何启动（旧说明）
+## 网络中继说明
 
-```sh
-./start.sh
-# 或者：sh start.sh
-```
-
-启动后，在浏览器打开：
-
-```
-http://127.0.0.1:8080/index.html
-```
-
-整个模拟器在浏览器里运行（v86 把 x86 指令翻译成 WebAssembly），服务端只负责提供静态文件；内核镜像下载完成后就完全离线可跑。
-手机上点一下屏幕会弹出键盘，输入会传给 Linux 终端。
-
-如 8080 端口已被占用，请修改 `start.sh` 中的端口号为其他空闲端口，或改用 `python3 -m http.server <端口>`。
+- **默认**：留空网络中继输入时，使用**浏览器内联网络**（v86 `inbrowser` 模式，基于 BroadcastChannel，
+  全在浏览器 JS 内实现，无需外部 WISP 服务器）。这适合多标签页/多 iframes 下的互联测试。
+- **上网**：可手动填一个 WISP 中继地址（如 `wisps://wisp.freewisp.org/`）。GitHub Pages 是 HTTPS，
+  `wisps://`（wss://）可用，`wisp://`（ws://）会被浏览器阻止（混合内容）。也可以自建 wisp server（start.sh）。
+- `wisp://` 自动转成 `ws://`，`wisps://` 自动转成 `wss://`，二者仅影响安全性。
 
 ## 注意事项
 
 - 浏览器需要支持 **WebAssembly** 才能运行 v86 模拟器。
-- 请在本地运行，不要部署到远程服务器或公网访问。
+- 静态托管（GitHub Pages）只能跑离线/浏览器内联模式；要联网需自行提供 WISP 中继。
 
 ## 界面功能
 
-- 顶部工具栏：重启、关机（关机时会自动下载硬盘 `.img`）、下载硬盘、下载 ISO、清除串口
+- 顶部工具栏：重启、关机（关机时会自动下载硬盘 `.img`）、下载硬盘、下载 ISO、清除串口、暂停/继续、全屏、VGA 缩放、Ctrl+Alt+Del、保存串口、硬盘保存到本地/从本地恢复、发送文本到虚拟机
+- 启动前设置：CPU 频率（200-500 MHz，步长 1）、内存固定 1024 MB、虚拟硬盘文件选择（raw/qcow2/专用 raw）、「从硬盘启动」复选框（勾选后不加载 ISO 内核/initrd，由 SeaBIOS 从该盘引导）、网络中继（留空=浏览器内联网络；可填 `wisp://`/`wisps://` 中继）
 - 串口窗口（ttyS0）：下方显示串口输出，可输入一行发送给串口
 - 资源窗口：CPU 指令速率、内存、硬盘、光驱、串口状态
 - 虚拟硬盘：浏览器内存里的 256MB 裸盘（hda）；启动时 `pkgs=alpine-conf,alpine-base` 会装好 `setup-alpine`，

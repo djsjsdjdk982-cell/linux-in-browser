@@ -158,6 +158,11 @@
       <div class="hint">可以先选一个硬盘文件（支持专有 raw / qcow2 / 普通 raw）；不选则用空白 256MB 盘。勾选下面后将从该硬盘启动。</div>
       <div class="hint" id="boot_disk_info" style="color:#dffbe9"></div>
       <label class="chk"><input type="checkbox" id="boot_from_disk"> 从硬盘启动（不加载 ISO 根系统）</label>
+      <div class="row">
+        <span>网络中继</span>
+        <input id="network_relay" type="text" placeholder="wisp://host:port/ 或 wisps://...（留空=浏览器内联，不需外部服务器）" title="留空则启用浏览器内联网络（BroadcastChannel，同域标签页间互联）；填 wisp:// 或 wisps:// 中继可上网">
+      </div>
+      <div class="hint">留空默认启用浏览器内联网络（页面自身 JS 实现，无需外部 WISP 服务器）；填公共中继（如 wisps://wisp.freewisp.org/）可上网。</div>
       <button class="go" id="boot_go">开始启动</button>
     </div>
   </div>
@@ -227,6 +232,9 @@
       setStatus(bootFromDisk ? "正在从硬盘启动…" : "正在加载 Alpine ISO…");
       serialBuffer = "";
       serialOut.textContent = "";
+      var relayInput = document.getElementById("network_relay");
+      var relayUrl = (relayInput && relayInput.value ? relayInput.value.trim() : "");
+      if (!relayUrl) relayUrl = "inbrowser"; // 浏览器内联网络（BroadcastChannel），无需外部 WISP 中继
       var cfg = {
         wasm_path: "build/v86.wasm",
         memory_size: MEM,
@@ -235,7 +243,7 @@
         vga_bios: { url: "bios/vgabios.bin", size: 36352 },
         // 虚拟硬盘（hda）
         hda: { buffer: disk },
-        network_relay_url: "wisp://" + location.hostname + ":" + location.port + "/",
+        network_relay_url: relayUrl,
         net_device: { type: "virtio" },
         autostart: true,
         screen_container: container,
@@ -821,6 +829,11 @@
     // ---- 记住「从硬盘启动」选择 ----
     if (bootFromDiskBox) bootFromDiskBox.addEventListener("change", function () {
       try { localStorage.setItem("boot_from_disk", bootFromDiskBox.checked ? "1" : "0"); } catch (e) {}
+    });
+    var relayInput0 = document.getElementById("network_relay");
+    if (relayInput0 && !relayInput0.value) { try { relayInput0.value = localStorage.getItem("network_relay") || ""; } catch (e) {} }
+    if (relayInput0) relayInput0.addEventListener("change", function () {
+      try { localStorage.setItem("network_relay", relayInput0.value); } catch (e) {}
     });
 
     // ---- 资源窗口 ----

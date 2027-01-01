@@ -163,7 +163,7 @@
       <label class="chk"><input type="checkbox" id="boot_from_disk"> 从硬盘启动（不加载 ISO 根系统）</label>
       <div class="row">
         <span>网络中继</span>
-        <input id="network_relay" type="text" placeholder="wisp://host:port/ 或 wisps://...（留空=浏览器内联，不需外部服务器）" title="留空则启用浏览器内联网络（BroadcastChannel，同域标签页间互联）；填 wisp:// 或 wisps:// 中继可上网">
+        <input id="network_relay" type="text" placeholder="wisps://uuueey737.dpdns.org/wisp/（留空=浏览器内联）" title="留空则启用浏览器内联网络；填 WISP 中继地址可上外网">
       </div>
       <div class="hint">留空=浏览器内联网络，会自动在页内嵌入 <code>linux-in-browser-hub</code> 节点（DHCP/ARP/DNS，以及经 fetch 的 HTTP 外网代理，无需另开标签页）；填 <code>wisps://</code> 中继（如 wisps://wisp.freewisp.org/）可支持完整 HTTPS/TCP 联网。</div>
       <button class="go" id="boot_go">开始启动</button>
@@ -890,7 +890,10 @@
       try { localStorage.setItem("boot_from_disk", bootFromDiskBox.checked ? "1" : "0"); } catch (e) {}
     });
     var relayInput0 = document.getElementById("network_relay");
-    if (relayInput0 && !relayInput0.value) { try { relayInput0.value = localStorage.getItem("network_relay") || ""; } catch (e) {} }
+    var DEFAULT_WISP = "wisps://uuueey737.dpdns.org/wisp/";
+    if (relayInput0 && !relayInput0.value) {
+      try { relayInput0.value = localStorage.getItem("network_relay") || DEFAULT_WISP; } catch (e) { relayInput0.value = DEFAULT_WISP; }
+    }
     if (relayInput0) relayInput0.addEventListener("change", function () {
       try { localStorage.setItem("network_relay", relayInput0.value); } catch (e) {}
     });

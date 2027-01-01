@@ -95,7 +95,8 @@ function applyIsolation(headers: Headers): void {
 	// 不要沿用上游的跨源相关头
 	headers.delete('Location');
 	// 禁止 Cloudflare 边缘及中间代理再压缩（Android WebView 不解压 gzip）
-	headers.set('Cache-Control', 'no-transform');
+	headers.set('Cache-Control', 'no-store, no-transform');
+	headers.delete('vary');
 }
 
 /** How long a client may leave the websocket backlog untouched before its streams are dropped. */

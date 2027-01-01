@@ -155,6 +155,15 @@
         <span class="val" id="cpu_val">2000 MHz</span>
       </div>
       <div class="row">
+        <span>内存</span>
+        <select id="mem_sel" title="内存越大启动越慢；256MB 最快">
+          <option value="256">256 MB（最快启动）</option>
+          <option value="512">512 MB</option>
+          <option value="1024">1024 MB</option>
+          <option value="2048">2048 MB</option>
+        </select>
+      </div>
+      <div class="row">
         <span>虚拟硬盘</span>
         <input id="boot_disk_file" type="file" accept=".img,.raw,.qcow2,.bin">
       </div>
@@ -176,8 +185,8 @@
     "use strict";
 
     var DISK_SIZE = 256 * 1024 * 1024;      // 虚拟硬盘 256MB（内存 ArrayBuffer，关机时下载）
-    var ISO_SIZE = 53477376;                // alpine-virt-3.25.1-x86.iso
-    var MEM = 1024 * 1024 * 1024;   // 1024 MB
+    var ISO_SIZE = 19517440;                // 裁剪版 alpine-virt-3.25.1-x86-trim.iso（18.6MB，只含 alpine-base 依赖 + modloop）
+    var MEM = 2048 * 1024 * 1024;   // 默认 2048 MB；启动面板可切换 256/512/1024/2048
     var HOSTNAME = "alpine";
     var CPU_MAX = 2000e6;           // 启动前滑条设定（200-2000 MHz）
 
@@ -255,7 +264,7 @@
       var cfg = {
         wasm_path: "build/v86.wasm",
         memory_size: MEM,
-        vga_memory_size: 8 * 1024 * 1024,
+        vga_memory_size: 2 * 1024 * 1024,
         bios: { url: "bios/seabios.bin", size: 131072 },
         vga_bios: { url: "bios/vgabios.bin", size: 36352 },
         // 虚拟硬盘（hda）
@@ -273,7 +282,7 @@
         // 直接引导内核 + initramfs，跳过 ISOLINUX 的 boot: 提示符
         cfg.bzimage = { url: "image/alpine-vmlinuz-virt.bin", size: 8704512 };
         cfg.initrd = { url: "image/alpine-initramfs-virt.bin", size: 8032697 };
-        cfg.cdrom = { url: "image/alpine-virt-3.25.1-x86.iso", size: ISO_SIZE };
+        cfg.cdrom = { url: "image/alpine-virt-3.25.1-x86-trim.iso", size: ISO_SIZE };
         cfg.cmdline = "modules=loop,squashfs,sd-mod,usb-storage,virtio_net console=tty0 quiet alpine_repo=auto pkgs=alpine-conf,alpine-base,ca-certificates-bundle";
       }
       var emu = new window.V86(cfg);
@@ -327,14 +336,24 @@
       cpuVal.textContent = cpuRange.value + " MHz";
       try { localStorage.setItem("cpu_mhz", cpuRange.value); } catch (e) {}
     }
+    var memSel = document.getElementById("mem_sel");
+    function syncMem() {
+      MEM = Math.max(64, Number(memSel.value) || 256) * 1024 * 1024;
+      try { localStorage.setItem("mem_mb", memSel.value); } catch (e) {}
+    }
     try {
       var savedCpu = localStorage.getItem("cpu_mhz");
       if (savedCpu) cpuRange.value = savedCpu;
       var savedBoot = localStorage.getItem("boot_from_disk");
       if (savedBoot === "1") document.getElementById("boot_from_disk").checked = true;
+      var savedMem = localStorage.getItem("mem_mb");
+      memSel.value = savedMem || "2048";
+      MEM = (Number(memSel.value) || 2048) * 1024 * 1024;
     } catch (e) {}
     cpuRange.addEventListener("input", syncCpu);
     syncCpu();
+    memSel.addEventListener("change", syncMem);
+    syncMem();
     var emulator = null;
     var bootDiskFile = document.getElementById("boot_disk_file");
     var bootFromDiskBox = document.getElementById("boot_from_disk");
@@ -674,7 +693,7 @@
     });
 
     btnIso.addEventListener("click", function () {
-      fetch("image/alpine-virt-3.25.1-x86.iso").then(function (r) { return r.blob(); })
+      fetch("image/alpine-virt-3.25.1-x86-trim.iso").then(function (r) { return r.blob(); })
         .then(function (b) { downloadBlob(b, "alpine-virt-3.25.1-x86.iso"); });
     });
 

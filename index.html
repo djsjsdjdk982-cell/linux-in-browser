@@ -144,7 +144,7 @@
     <span>DNS <b id="res_dns">—</b></span>
   </div>
 
-  <!-- 启动前设置：先确认 CPU 频率（200-500 MHz），再启动 -->
+  <!-- 启动前设置：先确认 CPU 频率（200-2000 MHz），再启动 -->
   <div id="bootcfg">
     <div class="panel">
       <h2>启动前设置</h2>
@@ -163,7 +163,6 @@
       <div class="row">
         <span>网络中继</span>
         <input id="network_relay" type="text" placeholder="wisp://host:port/ 或 wisps://...（留空=浏览器内联，不需外部服务器）" title="留空则启用浏览器内联网络（BroadcastChannel，同域标签页间互联）；填 wisp:// 或 wisps:// 中继可上网">
-        <button type="button" id="btn_open_hub" title="另外开一个标签页打开内联网络节点">打开内联网络节点</button>
       </div>
       <div class="hint">留空=浏览器内联网络，会自动在页内嵌入 <code>linux-in-browser-hub</code> 节点（DHCP/ARP/DNS，以及经 fetch 的 HTTP 外网代理，无需另开标签页）；填 <code>wisps://</code> 中继（如 wisps://wisp.freewisp.org/）可支持完整 HTTPS/TCP 联网。</div>
       <button class="go" id="boot_go">开始启动</button>
@@ -318,7 +317,7 @@
       return emu;
     }
 
-    // 启动前设置：CPU 频率滑条（200-500 MHz），点"开始启动"后才真正创建虚拟机
+    // 启动前设置：CPU 频率滑条（200-2000 MHz），点"开始启动"后才真正创建虚拟机
     var cpuRange = document.getElementById("cpu_range");
     var cpuVal = document.getElementById("cpu_val");
     var bootCfg = document.getElementById("bootcfg");
@@ -894,9 +893,6 @@
     if (relayInput0) relayInput0.addEventListener("change", function () {
       try { localStorage.setItem("network_relay", relayInput0.value); } catch (e) {}
     });
-    document.getElementById("btn_open_hub").addEventListener("click", function () {
-      try { window.open("https://djsjsdjdk982-cell.github.io/linux-in-browser-hub/", "_blank"); } catch (e) { setStatus("打开节点失败：" + e.message, true); }
-    });
 
     // ---- 资源窗口 ----
     var resState = document.getElementById("res_state");
@@ -927,7 +923,7 @@
       var dt = Math.max(1, t - lastT);
       var ips = Math.max(0, instr - lastInstr) / dt * 1000;
       lastInstr = instr; lastT = t;
-      // 最高固定显示 300 MHz，已用频率用真实的瞬时指令吞吐
+      // 最高显示 CPU_MAX，已用频率用真实的瞬时指令吞吐
       var base = CPU_MAX;
       if (ips > base) ips = base;
       function fmtHz(v) {

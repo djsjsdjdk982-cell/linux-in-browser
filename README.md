@@ -36,11 +36,12 @@ npm install
 ## 网络中继说明
 
 - **默认**：留空网络中继输入时，使用**浏览器内联网络**（v86 `inbrowser` 模式，基于 BroadcastChannel，
-  全在浏览器 JS 内实现，无需外部 WISP 服务器）。**必须另外开一个标签页**访问
-  https://djsjsdjdk982-cell.github.io/linux-in-browser-hub/ 作为对端（该页提供 DHCP/ARP/ping 应答），
-  否则 guest 拿不到 IP，也 ping 不通。启动面板里的「打开内联网络节点」按钮可一键打开。
+  全在浏览器 JS 内实现，无需外部 WISP 服务器）。启动时页面会自动在页内 iframe 嵌入
+  https://djsjsdjdk982-cell.github.io/linux-in-browser-hub/ 作为对端（DHCP/ARP/DNS + fetch HTTP 代理），
+  无需手动开标签页。
 - **上网**：可手动填一个 WISP 中继地址（如 `wisps://wisp.freewisp.org/`）。GitHub Pages 是 HTTPS，
   `wisps://`（wss://）可用，`wisp://`（ws://）会被浏览器阻止（混合内容）。也可以自建 wisp server（start.sh）。
+- 纯内联模式只能代理 HTTP（经 fetch），HTTPS（443）无法代理；完整 HTTPS/TCP 联网需要 WISP 中继。
 - `wisp://` 自动转成 `ws://`，`wisps://` 自动转成 `wss://`，二者仅影响安全性。
 
 ## 注意事项
@@ -51,7 +52,7 @@ npm install
 ## 界面功能
 
 - 顶部工具栏：重启、关机（关机时会自动下载硬盘 `.img`）、下载硬盘、下载 ISO、清除串口、暂停/继续、全屏、VGA 缩放、Ctrl+Alt+Del、保存串口、硬盘保存到本地/从本地恢复、发送文本到虚拟机
-- 启动前设置：CPU 频率（200-500 MHz，步长 1）、内存固定 1024 MB、虚拟硬盘文件选择（raw/qcow2/专用 raw）、「从硬盘启动」复选框（勾选后不加载 ISO 内核/initrd，由 SeaBIOS 从该盘引导）、网络中继（留空=浏览器内联网络；可填 `wisp://`/`wisps://` 中继）
+- 启动前设置：CPU 频率（200-2000 MHz，步长 1）、内存固定 1024 MB、虚拟硬盘文件选择（raw/qcow2/专用 raw）、「从硬盘启动」复选框（勾选后不加载 ISO 内核/initrd，由 SeaBIOS 从该盘引导）、网络中继（留空=浏览器内联网络；可填 `wisp://`/`wisps://` 中继）
 - 串口窗口（ttyS0）：下方显示串口输出，可输入一行发送给串口
 - 资源窗口：CPU 指令速率、内存、硬盘、光驱、串口状态
 - 虚拟硬盘：浏览器内存里的 256MB 裸盘（hda）；启动时 `pkgs=alpine-conf,alpine-base` 会装好 `setup-alpine`，

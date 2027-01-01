@@ -1,2 +1,5 @@
 pkg/
 node_modules/
+
+# libv86 backup
+build/libv86.js.bak

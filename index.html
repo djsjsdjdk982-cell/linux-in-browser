@@ -355,6 +355,27 @@
     memSel.addEventListener("change", syncMem);
     syncMem();
     var emulator = null;
+
+    // ---- 启动前预加载：页面打开即把启动所需文件拉进浏览器缓存，点「开始启动」时直接命中缓存 ----
+    (function preloadBootFiles() {
+      function urlOf(u) {
+        // 保证与 v86 实际请求的 URL 一致
+        try { return new URL(u, location.href).href; } catch (e) { return u; }
+      }
+      var files = [
+        "build/v86.wasm",
+        "build/v86-fallback.wasm",
+        "bios/seabios.bin",
+        "bios/vgabios.bin",
+        "image/alpine-vmlinuz-virt.bin",
+        "image/alpine-initramfs-virt.bin",
+        "image/alpine-virt-3.25.1-x86-trim.iso"
+      ];
+      // 后台并行 fetch，失败也不影响启动（v86 还会自己再拉一次）
+      files.forEach(function (f) {
+        try { fetch(urlOf(f), { cache: "force-cache" }).catch(function () {}); } catch (e) {}
+      });
+    })();
     var bootDiskFile = document.getElementById("boot_disk_file");
     var bootFromDiskBox = document.getElementById("boot_from_disk");
     var bootDiskInfo = document.getElementById("boot_disk_info");

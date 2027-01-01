@@ -76,6 +76,26 @@ export default {
 
 		const headers = new Headers(upstreamRes.headers);
 		applyIsolation(headers);
+		// fetch 已自动解压上游响应，去掉上游的 Content-Encoding，避免二次编码冲突
+		headers.delete('content-encoding');
+		headers.delete('content-length');
+		const acceptGzip = (request.headers.get('Accept-Encoding') ?? '').includes('gzip');
+		const ctype = (upstreamRes.headers.get('Content-Type') ?? '').toLowerCase();
+		// 只压缩对文本/可压缩内容有效，且上游未自带编码（fetch 通常已自动解码，上游编码头需删掉）
+		const compressible = /^text\/|javascript|json|wasm|svg|xml/.test(ctype);
+		if (acceptGzip && compressible && request.method === 'GET' && upstreamRes.body) {
+			const body = await upstreamRes.arrayBuffer();
+			const gz = await gzipBytes(body);
+			const outHeaders = new Headers(headers);
+			outHeaders.set('Content-Encoding', 'gzip');
+			outHeaders.set('Content-Length', String(gz.byteLength));
+			outHeaders.set('Vary', 'Accept-Encoding');
+			return new Response(gz, {
+				status: upstreamRes.status,
+				statusText: upstreamRes.statusText,
+				headers: outHeaders,
+			});
+		}
 		return new Response(upstreamRes.body, {
 			status: upstreamRes.status,
 			statusText: upstreamRes.statusText,
@@ -88,6 +108,13 @@ function applyIsolation(headers: Headers): void {
 	for (const [k, v] of Object.entries(ISOLATION_HEADERS)) headers.set(k, v);
 	// 不要沿用上游的跨源相关头
 	headers.delete('Location');
+}
+
+/** gzip 压缩（Workers 运行时支持 CompressionStream） */
+async function gzipBytes(buf: ArrayBuffer): Promise<Uint8Array> {
+	const cs = new CompressionStream('gzip');
+	const stream = new Response(buf).body!.pipeThrough(cs);
+	return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 /** How long a client may leave the websocket backlog untouched before its streams are dropped. */

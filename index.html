@@ -281,8 +281,9 @@
       } else {
         // 直接引导内核 + initramfs，跳过 ISOLINUX 的 boot: 提示符
         cfg.bzimage = { url: "image/alpine-vmlinuz-virt.bin", size: 8704512 };
-        cfg.initrd = { url: "image/alpine-initramfs-virt.bin", size: 12052109 };
-        cfg.cmdline = "modules=loop,squashfs,sd-mod,usb-storage,virtio_net console=tty0 quiet alpine_repo=/repo pkgs=alpine-conf,alpine-base,ca-certificates-bundle";
+        cfg.cdrom = { url: "image/alpine-virt-3.25.1-x86-trim.iso", size: ISO_SIZE };
+        cfg.initrd = { url: "image/alpine-initramfs-virt.bin", size: 8032697 };
+        cfg.cmdline = "modules=loop,squashfs,sd-mod,usb-storage,virtio_net console=tty0 quiet alpine_repo=auto pkgs=alpine-conf,alpine-base,ca-certificates-bundle";
       }
       var emu = new window.V86(cfg);
 
@@ -433,14 +434,21 @@
 
     // ---- VGA 键盘输入（手机/输入法走隐藏 textarea，v86 自己处理 input 事件） ----
     var phoneKeyboard = container.querySelector(".phone_keyboard");
-    container.addEventListener("click", function (ev) {
-      if (phoneKeyboard) {
-        phoneKeyboard.style.left = (window.scrollX + ev.clientX) + "px";
-        phoneKeyboard.style.top = (window.scrollY + ev.clientY) + "px";
+    function activateKeyboard(ev) {
+      if (!phoneKeyboard) return;
+      try {
+        var c = ev && ev.touches && ev.touches[0] ? ev.touches[0] : ev;
+        if (c && c.clientX != null) {
+          phoneKeyboard.style.left = (window.scrollX + c.clientX) + "px";
+          phoneKeyboard.style.top = (window.scrollY + c.clientY) + "px";
+        }
         phoneKeyboard.value = "";
         phoneKeyboard.focus();
-      }
-    });
+      } catch (e) {}
+    }
+    // 移动端：点屏幕直接聚焦隐藏 textarea → 弹软键盘（同时用 touchstart 和 click 兜底）
+    container.addEventListener("touchstart", function (ev) { activateKeyboard(ev); }, { passive: true });
+    container.addEventListener("click", function (ev) { activateKeyboard(ev); });
     function focusTerminal() {
       if (phoneKeyboard) phoneKeyboard.focus();
     }
@@ -754,16 +762,39 @@
     // ---- VGA 缩放（transform scale，记忆到 localStorage）----
     var vgaScale = document.getElementById("vga_scale");
     var scaleVal = document.getElementById("scale_val");
+    var manualScale = false;
+    function fitScale() {
+      // 自动把 VGA 缩到 #screen 可视区内，整屏可见无需滚动
+      var box = document.getElementById("screen");
+      if (!box) return 1;
+      var cw = container.scrollWidth, ch = container.scrollHeight;
+      if (!cw || !ch) return 1;
+      var bw = box.clientWidth, bh = box.clientHeight;
+      return Math.min(1, bw / cw, bh / ch) || 1;
+    }
     function applyScale() {
-      var v = Number(vgaScale.value) / 100;
+      var v = manualScale ? Number(vgaScale.value) / 100 : fitScale();
       container.style.transform = "scale(" + v + ")";
       container.style.transformOrigin = "0 0";
-      scaleVal.textContent = vgaScale.value + "%";
-      try { localStorage.setItem("vga_scale", vgaScale.value); } catch (e) {}
+      scaleVal.textContent = Math.round(v * 100) + "%";
     }
-    try { var savedScale = localStorage.getItem("vga_scale"); if (savedScale) vgaScale.value = savedScale; } catch (e) {}
-    vgaScale.addEventListener("input", applyScale);
-    applyScale();
+    function setScaleAutomode() {
+      manualScale = false;
+      applyScale();
+    }
+    try {
+      var savedScale = localStorage.getItem("vga_scale");
+      if (savedScale && savedScale !== "100") { vgaScale.value = savedScale; manualScale = true; }
+    } catch (e) {}
+    vgaScale.addEventListener("input", function () {
+      manualScale = true;
+      applyScale();
+      try { localStorage.setItem("vga_scale", vgaScale.value); } catch (e) {}
+    });
+    setScaleAutomode();
+    window.addEventListener("resize", setScaleAutomode);
+    // 每 1s 重新 fit（v86 文本层尺寸可能变化）——轻量
+    setInterval(function () { if (!manualScale) applyScale(); }, 1000);
 
     // ---- Ctrl+Alt+Del（扫描码：按下 1D 38 53，抬起 D3 B8 9D）----
     document.getElementById("btn_cad").addEventListener("click", function () {

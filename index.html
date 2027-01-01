@@ -105,7 +105,9 @@
     <button id="btn_save_disk_local" title="把虚拟硬盘保存到浏览器本地存储">保存硬盘到本地</button>
     <button id="btn_load_local_disk" title="从浏览器本地存储恢复虚拟硬盘">恢复本地硬盘</button>
     <input id="inject_text" placeholder="发送文本到虚拟机" title="向虚拟机内核键盘输入文本">
+    <label class="chk" style="display:inline-flex;gap:4px;font-size:12px;margin:0 4px"><input type="checkbox" id="inject_enter" checked> 回车</label>
     <button id="btn_inject" title="发送上述文本到虚拟机">发送</button>
+    <button id="btn_inject_ctrlc" title="向虚拟机发送 Ctrl+C">Ctrl+C</button>
   </div>
 
   <div id="screen">
@@ -148,8 +150,8 @@
       <h2>启动前设置</h2>
       <div class="row">
         <span>CPU 频率</span>
-        <input id="cpu_range" type="range" min="200" max="500" step="1" value="300">
-        <span class="val" id="cpu_val">300 MHz</span>
+        <input id="cpu_range" type="range" min="200" max="2000" step="1" value="2000">
+        <span class="val" id="cpu_val">2000 MHz</span>
       </div>
       <div class="row">
         <span>虚拟硬盘</span>
@@ -163,7 +165,7 @@
         <input id="network_relay" type="text" placeholder="wisp://host:port/ 或 wisps://...（留空=浏览器内联，不需外部服务器）" title="留空则启用浏览器内联网络（BroadcastChannel，同域标签页间互联）；填 wisp:// 或 wisps:// 中继可上网">
         <button type="button" id="btn_open_hub" title="另外开一个标签页打开内联网络节点">打开内联网络节点</button>
       </div>
-      <div class="hint">留空=浏览器内联网络，<b>必须再开一个标签页</b>访问 <code>https://djsjsdjdk982-cell.github.io/linux-in-browser-hub/</code> 作为对端（DHCP/ARP/ping）；填 <code>wisps://</code> 中继（如 wisps://wisp.freewisp.org/）可上外网。</div>
+      <div class="hint">留空=浏览器内联网络，会自动在页内嵌入 <code>linux-in-browser-hub</code> 节点（DHCP/ARP/DNS，以及经 fetch 的 HTTP 外网代理，无需另开标签页）；填 <code>wisps://</code> 中继（如 wisps://wisp.freewisp.org/）可支持完整 HTTPS/TCP 联网。</div>
       <button class="go" id="boot_go">开始启动</button>
     </div>
   </div>
@@ -177,7 +179,7 @@
     var ISO_SIZE = 53477376;                // alpine-virt-3.25.1-x86.iso
     var MEM = 1024 * 1024 * 1024;   // 1024 MB
     var HOSTNAME = "alpine";
-    var CPU_MAX = 300e6;           // 启动前滑条设定（200-500 MHz）
+    var CPU_MAX = 2000e6;           // 启动前滑条设定（200-2000 MHz）
 
     var statusEl = document.getElementById("status");
     var container = document.getElementById("screen_container");
@@ -225,6 +227,20 @@
     var prebootDisk = null;   // 启动前选好的硬盘（ArrayBuffer），点开始时生效
     var bootFromDiskFlag = false;  // 上一次启动是否从硬盘引导（重启时沿用）
 
+    // 内联网络：自动内嵌 web-hub 作为对端（DHCP/ARP/DNS/HTTP 代理），无需用户手动开标签页
+    var hubIframe = null;
+    var HUB_URL = "https://djsjsdjdk982-cell.github.io/linux-in-browser-hub/";
+    function ensureHubIframe() {
+      if (hubIframe) return hubIframe;
+      try {
+        hubIframe = document.createElement("iframe");
+        hubIframe.src = HUB_URL;
+        hubIframe.style.display = "none";
+        document.body.appendChild(hubIframe);
+      } catch (e) {}
+      return hubIframe;
+    }
+
     function newEmulator(opts) {
       opts = opts || {};
       var disk = opts.disk || diskBuf;
@@ -235,7 +251,7 @@
       serialOut.textContent = "";
       var relayInput = document.getElementById("network_relay");
       var relayUrl = (relayInput && relayInput.value ? relayInput.value.trim() : "");
-      if (!relayUrl) relayUrl = "inbrowser"; // 浏览器内联网络（BroadcastChannel），无需外部 WISP 中继
+      if (!relayUrl) { relayUrl = "inbrowser"; ensureHubIframe(); } // 浏览器内联网络（BroadcastChannel），无需外部 WISP 中继
       var cfg = {
         wasm_path: "build/v86.wasm",
         memory_size: MEM,
@@ -352,7 +368,7 @@
       attachDriveStats();
       refreshEmuRefs();
       if (!bootFromDiskBox.checked && (!relayInput0 || !relayInput0.value.trim())) {
-        setStatus("内联网络模式：请另开一个标签页访问内联网络节点 https://djsjsdjdk982-cell.github.io/linux-in-browser-hub/（DHCP/ping 需要它）");
+        setStatus("内联网络模式：已自动嵌入 linux-in-browser-hub 节点（DHCP/DNS/HTTP 代理），无需另开标签页");
       }
     });
 
@@ -812,22 +828,61 @@
       });
     });
 
-    // ---- 发送文本到虚拟机（键盘注入）----
+    // ---- 发送文本到虚拟机（键盘注入；逐字符扫代码，回车可发送）----
     var injectText = document.getElementById("inject_text");
+    var injectAddEnter = document.getElementById("inject_enter");
+    // 字符 → v86 keyCode（keyboard_send_scancodes 走此格式）映射，与 simulate_char 的 B/C 表一致
+    var charScanMap = {
+      "\n": 28, "\r": 28, "\t": 15, "\b": 14, " ": 57,
+      "`": 41, "-": 12, "=": 13, "[": 26, "]": 27, "\\": 43,
+      ";": 39, "'": 40, ",": 51, ".": 52, "/": 53,
+      "!": 2, "@": 3, "#": 4, "$": 5, "%": 6, "^": 7, "&": 8, "*": 9,
+      "(": 10, ")": 11, "_": 12, "+": 13, "{": 26, "}": 27, "|": 43,
+      ":": 39, "\"": 40, "<": 51, ">": 52, "?": 53, "~": 41
+    };
+    function scanForChar(ch) {
+      if (ch >= "a" && ch <= "z") return { code: ch.charCodeAt(0) - 32, shift: false }; // A-Z 键位
+      if (ch >= "A" && ch <= "Z") return { code: ch.charCodeAt(0), shift: true };
+      if (ch >= "0" && ch <= "9") return { code: ch.charCodeAt(0), shift: false };
+      if (charScanMap[ch] !== undefined) {
+        var shifted = ch === "\n" || ch === "\r" || ch === "\t" || ch === "\b" || ch === " " ? false : "!@#$%^&*()_+{}|:\"<>?~".indexOf(ch) >= 0;
+        return { code: charScanMap[ch], shift: shifted };
+      }
+      return null;
+    }
     function sendInject() {
       if (!emulator) { setStatus("虚拟机还没启动", true); return; }
       var t = injectText.value;
-      if (!t) return;
+      if (!t && !(injectAddEnter && injectAddEnter.checked)) return;
+      var codes = [];
+      for (var i = 0; i < t.length; i++) {
+        var m = scanForChar(t[i]);
+        if (!m) continue;
+        if (m.shift) { codes.push(42); codes.push(m.code, m.code | 0x80); codes.push(170); }
+        else { codes.push(m.code, m.code | 0x80); }
+      }
+      // 选项：发送后补回车（Enter 扫描码 28 / 抬起 0x9C）
+      if (injectAddEnter && injectAddEnter.checked) codes.push(28, 28 | 0x80);
       try {
-        var pr = emulator.keyboard_send_text(t);
+        var pr = emulator.keyboard_send_scancodes(codes);
         if (pr && pr.catch) pr.catch(function () {});
         injectText.value = "";
-        setStatus("已发送 " + t.length + " 个字符到虚拟机");
+        setStatus("已发送 " + t.length + " 个字符" + (injectAddEnter && injectAddEnter.checked ? " + 回车" : "") + "到虚拟机");
       } catch (e) { setStatus("发送失败：" + e.message, true); }
     }
     document.getElementById("btn_inject").addEventListener("click", sendInject);
     injectText.addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter") { sendInject(); ev.preventDefault(); }
+      if (ev.key === "Enter" && !ev.shiftKey) { sendInject(); ev.preventDefault(); }
+    });
+    // Ctrl+C（扫描码 0x1D ... 0x2E ... 0x9E 0x9D）
+    var btnInjectCtrlC = document.getElementById("btn_inject_ctrlc");
+    if (btnInjectCtrlC) btnInjectCtrlC.addEventListener("click", function () {
+      if (!emulator) return;
+      try {
+        var pc = emulator.keyboard_send_scancodes([0x1D, 0x2E, 0xAE, 0x9D]);
+        if (pc && pc.catch) pc.catch(function () {});
+        setStatus("已发送 Ctrl+C");
+      } catch (e) { setStatus("发送 Ctrl+C 失败：" + e.message, true); }
     });
 
     // ---- 记住「从硬盘启动」选择 ----

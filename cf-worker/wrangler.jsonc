@@ -1,0 +1,13 @@
+{
+	"name": "linux-in-browser-cf",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-27",
+	"observability": { "enabled": true },
+	"routes": [
+		{ "pattern": "uuueey737.dpdns.org", "custom_domain": true }
+	],
+	"vars": {
+		"DNS_DOH_URL": "https://cloudflare-dns.com/dns-query",
+		"WISP_STALL_TIMEOUT_MS": "3000"
+	}
+}

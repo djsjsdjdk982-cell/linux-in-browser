@@ -1,0 +1,26 @@
+{
+  "name": "wisp-worker",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "start": "wrangler dev",
+    "test": "vitest",
+    "cf-typegen": "wrangler types",
+    "test:e2e": "node scripts/e2e/wisp-proxy.mjs",
+    "test:e2e:supabase": "node scripts/e2e/wisp-proxy.mjs --supabase",
+    "test:e2e:derpmap": "node scripts/e2e/derpmap.mjs",
+    "test:e2e:cc": "node scripts/e2e/cc-probe.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.4.3",
+    "@mercuryworkshop/wisp-js": "^0.5.4",
+    "@types/node": "^26.6.11",
+    "postgres": "^4.2.0",
+    "tweetnacl": "^1.0.3",
+    "typescript": "^5.5.2",
+    "vitest": "~5.0.3",
+    "wrangler": "^4.169.1"
+  }
+}

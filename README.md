@@ -36,7 +36,9 @@ npm install
 ## 网络中继说明
 
 - **默认**：留空网络中继输入时，使用**浏览器内联网络**（v86 `inbrowser` 模式，基于 BroadcastChannel，
-  全在浏览器 JS 内实现，无需外部 WISP 服务器）。这适合多标签页/多 iframes 下的互联测试。
+  全在浏览器 JS 内实现，无需外部 WISP 服务器）。**必须另外开一个标签页**访问
+  https://djsjsdjdk982-cell.github.io/linux-in-browser-hub/ 作为对端（该页提供 DHCP/ARP/ping 应答），
+  否则 guest 拿不到 IP，也 ping 不通。启动面板里的「打开内联网络节点」按钮可一键打开。
 - **上网**：可手动填一个 WISP 中继地址（如 `wisps://wisp.freewisp.org/`）。GitHub Pages 是 HTTPS，
   `wisps://`（wss://）可用，`wisp://`（ws://）会被浏览器阻止（混合内容）。也可以自建 wisp server（start.sh）。
 - `wisp://` 自动转成 `ws://`，`wisps://` 自动转成 `wss://`，二者仅影响安全性。

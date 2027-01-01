@@ -700,8 +700,14 @@
     });
 
     btnIso.addEventListener("click", function () {
-      fetch("image/alpine-virt-3.25.1-x86-trim.iso").then(function (r) { return r.blob(); })
-        .then(function (b) { downloadBlob(b, "alpine-virt-3.25.1-x86.iso"); });
+      // 直接给下载链接，让浏览器原生下载器流式下载（不再整块读进内存再触发）
+      var a = document.createElement("a");
+      a.href = "image/alpine-virt-3.25.1-x86-trim.iso";
+      a.download = "alpine-virt-3.25.1-x86.iso";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setStatus("ISO 下载已开始（浏览器原生下载）");
     });
 
     btnRestart.addEventListener("click", function () {

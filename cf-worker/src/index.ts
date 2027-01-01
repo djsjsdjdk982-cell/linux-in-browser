@@ -58,8 +58,8 @@ export default {
 		}
 
 		// 原文与重定向：默认处理
-		// 关键：不向上游要 gzip（Android WebView 不解压 Content-Encoding: gzip，
-		// 会让页面/JS 变成乱码）。删掉 Accept-Encoding，让 GitHub Pages 返回明文。
+		// 向上游请求明文（Workers fetch 会自动解压 gzip 响应并去掉其编码）；
+		// 然后按客户端 Accept-Encoding 能力决定是否由本 Worker 压缩返回。
 		const upHeaders = new Headers(request.headers);
 		upHeaders.delete('accept-encoding');
 		const upstreamRes = await fetch(upstream, {
@@ -80,8 +80,10 @@ export default {
 
 		const headers = new Headers(upstreamRes.headers);
 		applyIsolation(headers);
-		// 响应若是被 Workers 自动解压过的，去掉 Content-Encoding 头，避免 WebView 误会
+		// 上游（Workers fetch）已自动解压，去掉其 Content-Encoding，返回明文；
+		// 是否压缩交给 Cloudflare 边缘按客户端 Accept-Encoding 自动协商（支持 gzip/br 的客户端压，不支持的给明文）
 		headers.delete('content-encoding');
+		headers.delete('content-length');
 		return new Response(upstreamRes.body, {
 			status: upstreamRes.status,
 			statusText: upstreamRes.statusText,
@@ -94,9 +96,7 @@ function applyIsolation(headers: Headers): void {
 	for (const [k, v] of Object.entries(ISOLATION_HEADERS)) headers.set(k, v);
 	// 不要沿用上游的跨源相关头
 	headers.delete('Location');
-	// 禁止 Cloudflare 边缘及中间代理再压缩（Android WebView 不解压 gzip）
-	headers.set('Cache-Control', 'no-store, no-transform');
-	headers.delete('vary');
+	// 客户端支持 gzip 时由 Worker 自行压缩；不支持就返回明文
 }
 
 /** How long a client may leave the websocket backlog untouched before its streams are dropped. */

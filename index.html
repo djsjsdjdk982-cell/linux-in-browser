@@ -282,7 +282,7 @@
         // 直接引导内核 + initramfs，跳过 ISOLINUX 的 boot: 提示符
         cfg.bzimage = { url: "image/alpine-vmlinuz-virt.bin", size: 8704512 };
         cfg.cdrom = { url: "image/alpine-virt-3.25.1-x86-trim.iso", size: ISO_SIZE };
-        cfg.initrd = { url: "image/alpine-initramfs-virt.bin", size: 8032697 };
+        cfg.initrd = { url: "image/alpine-initramfs-virt.bin", size: 8032491 };
         cfg.cmdline = "modules=loop,squashfs,sd-mod,usb-storage,virtio_net console=tty0 quiet modloop=none alpine_repo=auto pkgs=alpine-conf,alpine-base,ca-certificates-bundle";
       }
       var emu = new window.V86(cfg);

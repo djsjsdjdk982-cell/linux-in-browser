@@ -1038,13 +1038,26 @@
       document.body.style.height = window.innerHeight + "px";
     });
 
-    // ---- 长输出自动滚到底部（VGA 25 行固定，窗口矮时会被裁；用户接近底部时自动跟随）----
+    // ---- 长输出自动滚到底部；但用户手动上滚后就不再抢滚动，回到最底才恢复自动跟随 ----
     (function () {
       var box = document.getElementById("screen");
+      var stickBottom = true;   // 是否自动跟随底部
+      var lastUserScroll = 0;
+      var programmatic = false; // 标记程序滚动，避免把程序滚动误判成用户滚动
+      box.addEventListener("scroll", function () {
+        if (programmatic) { programmatic = false; return; }
+        lastUserScroll = Date.now();
+        var atBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 40;
+        stickBottom = atBottom;
+      }, { passive: true });
       var mo = new MutationObserver(function () {
         setTimeout(function () {
-          var nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 60;
-          if (nearBottom || box.scrollTop === 0) box.scrollTop = box.scrollHeight;
+          if (!stickBottom) return;
+          // 用户刚手动滚动过（1.5s 内）就不抢
+          if (Date.now() - lastUserScroll < 1500) return;
+          programmatic = true;
+          box.scrollTop = box.scrollHeight;
+          setTimeout(function () { programmatic = false; }, 100);
         }, 30);
       });
       mo.observe(container, { childList: true, subtree: true, characterData: true });

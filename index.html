@@ -142,6 +142,7 @@
     <span>硬盘读 <b id="res_disk_r">—</b>/写 <b id="res_disk_w">—</b></span>
     <span>串口 <b id="res_serial">—</b></span>
     <span>DNS <b id="res_dns">—</b></span>
+    <span>隔离 <b id="res_isolated">—</b></span>
   </div>
 
   <!-- 启动前设置：先确认 CPU 频率（200-2000 MHz），再启动 -->
@@ -901,6 +902,10 @@
     var resDisk = document.getElementById("res_disk");
     var resCd = document.getElementById("res_cd");
     var resSerial = document.getElementById("res_serial");
+    (function () {
+      var el = document.getElementById("res_isolated");
+      if (el) el.textContent = window.crossOriginIsolated ? "已跨源隔离" : "未隔离";
+    })();
     var resCdR = document.getElementById("res_cd_r");
     var resCdW = document.getElementById("res_cd_w");
     var resDiskR = document.getElementById("res_disk_r");
